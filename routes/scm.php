@@ -8,6 +8,14 @@ Route::middleware(['auth', 'active', 'role:admin_scm'])->group(function () {
     Route::get('/admin/stok', [StokController::class, 'daftar'])
         ->name('admin.stok.index');
 
+    Route::get('/admin/stok/varian/{id}/kartu', [StokController::class, 'kartu'])
+        ->whereNumber('id')
+        ->name('admin.stok.kartu');
+
+    Route::post('/admin/stok/varian/{id}/opname', [StokController::class, 'opname'])
+        ->whereNumber('id')
+        ->name('admin.stok.opname');
+
     Route::post('/admin/stok/varian/{id}/awal', [StokController::class, 'awal'])
         ->whereNumber('id')
         ->name('admin.stok.awal');

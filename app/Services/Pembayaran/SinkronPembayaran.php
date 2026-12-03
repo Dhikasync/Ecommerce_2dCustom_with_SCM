@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Models\OrderStatusHistory;
 use App\Models\Payment;
 use App\Models\Produk\Variant;
+use App\Models\StockMovement;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -184,6 +185,17 @@ class SinkronPembayaran
 
             $varian->decrement('stok_fisik', $jumlah);
             $varian->decrement('stok_direservasi', $jumlah);
+
+            StockMovement::create([
+                'variant_id' => $varian->id,
+                'tipe' => 'penjualan',
+                'jumlah_masuk' => 0,
+                'jumlah_keluar' => $jumlah,
+                'stok_fisik_setelah' => $varian->stok_fisik,
+                'stok_direservasi_setelah' => $varian->stok_direservasi,
+                'alasan' => 'Pembayaran Lunas',
+                'referensi' => 'pesanan:'.$pesanan->nomor_pesanan,
+            ]);
         }
     }
 
@@ -191,7 +203,24 @@ class SinkronPembayaran
     private function lepasReservasi(Order $pesanan): void
     {
         foreach ($this->jumlahPerVarian($pesanan) as $variantId => $jumlah) {
-            Variant::whereKey($variantId)->lockForUpdate()->first()?->decrement('stok_direservasi', $jumlah);
+            $varian = Variant::whereKey($variantId)->lockForUpdate()->first();
+
+            if ($varian === null) {
+                continue;
+            }
+
+            $varian->decrement('stok_direservasi', $jumlah);
+
+            StockMovement::create([
+                'variant_id' => $varian->id,
+                'tipe' => 'pembatalan',
+                'jumlah_masuk' => 0,
+                'jumlah_keluar' => 0,
+                'stok_fisik_setelah' => $varian->stok_fisik,
+                'stok_direservasi_setelah' => $varian->stok_direservasi,
+                'alasan' => 'Pembatalan sebelum Lunas',
+                'referensi' => 'pesanan:'.$pesanan->nomor_pesanan,
+            ]);
         }
     }
 

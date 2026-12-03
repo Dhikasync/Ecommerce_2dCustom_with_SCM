@@ -10,6 +10,7 @@ use App\Models\Payment;
 use App\Models\Produk\Category;
 use App\Models\Produk\Product;
 use App\Models\Produk\Variant;
+use App\Models\StockMovement;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
@@ -160,6 +161,14 @@ class NotifikasiPembayaranTest extends TestCase
         $varian->refresh();
         $this->assertSame(8, $varian->stok_fisik);
         $this->assertSame(0, $varian->stok_direservasi);
+
+        // FR-SCM-01 #5: penjualan wajib muncul di kartu stok varian.
+        $gerakan = StockMovement::where('variant_id', $varian->id)->sole();
+        $this->assertSame('penjualan', $gerakan->tipe);
+        $this->assertSame(0, $gerakan->jumlah_masuk);
+        $this->assertSame(2, $gerakan->jumlah_keluar);
+        $this->assertSame(8, $gerakan->stok_fisik_setelah);
+        $this->assertSame(0, $gerakan->stok_direservasi_setelah);
 
         $this->assertSame(1, Notification::where('user_id', $this->user->id)->count());
         Mail::assertSent(PembayaranMail::class, 1);

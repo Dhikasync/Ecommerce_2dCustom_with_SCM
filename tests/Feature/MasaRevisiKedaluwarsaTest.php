@@ -11,6 +11,7 @@ use App\Models\OrderStatusHistory;
 use App\Models\Produk\Category;
 use App\Models\Produk\Product;
 use App\Models\Produk\Variant;
+use App\Models\StockMovement;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
@@ -110,6 +111,13 @@ class MasaRevisiKedaluwarsaTest extends TestCase
         $varian->refresh();
         $this->assertSame(10, $varian->stok_fisik);
         $this->assertSame(0, $varian->stok_direservasi);
+
+        // FR-SCM-01 #5: pelepasan reservasi tercatat di kartu stok.
+        $gerakan = StockMovement::where('variant_id', $varian->id)->sole();
+        $this->assertSame('pembatalan', $gerakan->tipe);
+        $this->assertSame(0, $gerakan->jumlah_masuk);
+        $this->assertSame(0, $gerakan->jumlah_keluar);
+        $this->assertSame(0, $gerakan->stok_direservasi_setelah);
 
         $riwayat = OrderStatusHistory::where('order_id', $pesanan->id)->latest('id')->firstOrFail();
         $this->assertSame('menunggu_revisi_desain', $riwayat->status_lama);

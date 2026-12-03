@@ -9,7 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** FR-SCM-01 #1 (UC-44): daftar stok gudang; #6: input stok awal varian baru. */
+/** FR-SCM-01 #1 (UC-44): daftar stok; #4: opname; #5: kartu stok; #6: stok awal. */
 class StokController extends Controller
 {
     public function daftar(): JsonResponse
@@ -42,6 +42,87 @@ class StokController extends Controller
         }
 
         return $tersedia <= $minimum ? 'menipis' : 'aman';
+    }
+
+    /** FR-SCM-01 #4 (UC-46): angka fisik menjadi kebenaran; selisih dicatat untuk audit. */
+    public function opname(Request $request, int $id): JsonResponse
+    {
+        $varian = Variant::find($id);
+
+        if ($varian === null) {
+            return response()->json(['message' => 'Varian tidak ditemukan'], 404);
+        }
+
+        $data = $request->validate([
+            'stok_fisik' => ['required', 'integer', 'min:0'],
+            'alasan' => ['required', 'string', 'max:255'],
+        ]);
+
+        $hasil = DB::transaction(function () use ($varian, $data, $request) {
+            $segar = Variant::whereKey($varian->id)->lockForUpdate()->first();
+
+            if ($segar === null) {
+                return null;
+            }
+
+            $selisih = $data['stok_fisik'] - $segar->stok_fisik;
+            $segar->update(['stok_fisik' => $data['stok_fisik']]);
+
+            StockMovement::create([
+                'variant_id' => $segar->id,
+                'tipe' => 'penyesuaian',
+                'jumlah_masuk' => max(0, $selisih),
+                'jumlah_keluar' => max(0, -$selisih),
+                'stok_fisik_setelah' => $segar->stok_fisik,
+                'stok_direservasi_setelah' => $segar->stok_direservasi,
+                'alasan' => $data['alasan'],
+                'referensi' => 'admin_scm:'.$request->user()->id,
+            ]);
+
+            return ['varian' => $segar, 'selisih' => $selisih];
+        });
+
+        if ($hasil === null) {
+            return response()->json(['message' => 'Varian tidak ditemukan'], 404);
+        }
+
+        $segar = $hasil['varian'];
+
+        return response()->json(['data' => [
+            'id' => $segar->id,
+            'sku' => $segar->sku,
+            'stok_fisik' => $segar->stok_fisik,
+            'stok_direservasi' => $segar->stok_direservasi,
+            'stok_tersedia' => $segar->stok_tersedia,
+            'selisih' => $hasil['selisih'],
+        ]]);
+    }
+
+    /** FR-SCM-01 #5 (UC-44): kartu stok, terbaru di atas. */
+    public function kartu(int $id): JsonResponse
+    {
+        $varian = Variant::find($id);
+
+        if ($varian === null) {
+            return response()->json(['message' => 'Varian tidak ditemukan'], 404);
+        }
+
+        $gerakan = $varian->stockMovements()
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get();
+
+        return response()->json(['data' => $gerakan->map(fn (StockMovement $satu): array => [
+            'tanggal' => $satu->created_at?->toIso8601String(),
+            'tipe' => $satu->tipe,
+            'jumlah_masuk' => $satu->jumlah_masuk,
+            'jumlah_keluar' => $satu->jumlah_keluar,
+            'stok_fisik' => $satu->stok_fisik_setelah,
+            'stok_direservasi' => $satu->stok_direservasi_setelah,
+            'stok_tersedia' => $satu->stok_fisik_setelah - $satu->stok_direservasi_setelah,
+            'alasan' => $satu->alasan,
+            'referensi' => $satu->referensi,
+        ])->all()]);
     }
 
     public function awal(Request $request, int $id): JsonResponse
