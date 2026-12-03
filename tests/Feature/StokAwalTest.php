@@ -94,6 +94,34 @@ class StokAwalTest extends TestCase
         $this->assertSame(0, StockMovement::count());
     }
 
+    public function test_stok_awal_varian_tidak_ditemukan(): void
+    {
+        $this->actingAs($this->adminScm())
+            ->postJson('/admin/stok/varian/999999/awal', [
+                'stok_fisik' => 5,
+                'alasan' => 'Stok awal gudang',
+            ])
+            ->assertNotFound()
+            ->assertJsonPath('message', 'Varian tidak ditemukan');
+
+        $this->assertSame(0, StockMovement::count());
+    }
+
+    public function test_alasan_stok_awal_wajib(): void
+    {
+        $varian = $this->varian();
+
+        $this->actingAs($this->adminScm())
+            ->postJson('/admin/stok/varian/'.$varian->id.'/awal', [
+                'stok_fisik' => 5,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('alasan');
+
+        $this->assertSame(0, $varian->refresh()->stok_fisik);
+        $this->assertSame(0, StockMovement::count());
+    }
+
     public function test_stok_awal_hanya_admin_scm(): void
     {
         $varian = $this->varian();
