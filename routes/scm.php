@@ -32,6 +32,10 @@ Route::middleware(['auth', 'active', 'role:admin_scm'])->group(function () {
         ->whereNumber('id')
         ->name('admin.purchase-order.kirim');
 
+    Route::post('/admin/purchase-order/{id}/konfirmasi-distributor', [PurchaseOrderController::class, 'konfirmasiDistributor'])
+        ->whereNumber('id')
+        ->name('admin.purchase-order.konfirmasi-distributor');
+
     Route::get('/admin/stok', [StokController::class, 'daftar'])
         ->name('admin.stok.index');
 
