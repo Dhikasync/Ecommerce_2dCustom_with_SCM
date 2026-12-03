@@ -90,6 +90,85 @@ class PurchaseOrderController extends Controller
         ]], 201);
     }
 
+    /** FR-SCM-04 #1 (UC-52): ringkasan PO sebagai tautan WhatsApp, dikirim manual Admin. */
+    public function whatsapp(int $id): JsonResponse
+    {
+        $po = PurchaseOrder::with(['distributor', 'purchaseOrderItems'])->find($id);
+
+        if ($po === null) {
+            return response()->json(['message' => 'Purchase Order tidak ditemukan'], 404);
+        }
+
+        $pesan = $this->pesanWhatsapp($po);
+
+        return response()->json(['data' => [
+            'nomor_po' => $po->nomor_po,
+            'pesan' => $pesan,
+            'tautan' => 'https://wa.me/'.$this->nomorWhatsapp($po->distributor->no_hp).'?text='.rawurlencode($pesan),
+        ]]);
+    }
+
+    /** FR-SCM-03 #2 (UC-49): status baru `dikirim` setelah Admin mengonfirmasi pesan terkirim. */
+    public function kirim(int $id): JsonResponse
+    {
+        $po = PurchaseOrder::find($id);
+
+        if ($po === null) {
+            return response()->json(['message' => 'Purchase Order tidak ditemukan'], 404);
+        }
+
+        if ($po->status !== 'dibuat') {
+            return response()->json(['message' => 'Perubahan status tidak valid'], 422);
+        }
+
+        $po->update(['status' => 'dikirim']);
+
+        return response()->json(['data' => [
+            'id' => $po->id,
+            'nomor_po' => $po->nomor_po,
+            'status' => $po->status,
+        ]]);
+    }
+
+    private function pesanWhatsapp(PurchaseOrder $po): string
+    {
+        $baris = ['PO '.$po->nomor_po, $po->distributor->nama_toko, ''];
+
+        foreach ($po->purchaseOrderItems as $nomor => $item) {
+            $nama = $item->nama_produk.($item->nama_varian ? ' - '.$item->nama_varian : '');
+            $subtotal = $item->quantity * $item->harga_beli;
+
+            $baris[] = ($nomor + 1).'. '.$nama;
+            $baris[] = '   '.$item->quantity.' x '.$this->rupiah($item->harga_beli).' = '.$this->rupiah($subtotal);
+        }
+
+        $baris[] = '';
+        $baris[] = 'Total: '.$this->rupiah($po->total_biaya);
+
+        if ($po->catatan !== null && $po->catatan !== '') {
+            $baris[] = 'Catatan: '.$po->catatan;
+        }
+
+        return implode("\n", $baris);
+    }
+
+    /** wa.me menuntut kode negara tanpa tanda plus, spasi, atau tanda hubung. */
+    private function nomorWhatsapp(string $nomor): string
+    {
+        $digit = (string) preg_replace('/\D+/', '', $nomor);
+
+        if (str_starts_with($digit, '0')) {
+            return '62'.substr($digit, 1);
+        }
+
+        return str_starts_with($digit, '8') ? '62'.$digit : $digit;
+    }
+
+    private function rupiah(int $nilai): string
+    {
+        return 'Rp'.number_format($nilai, 0, ',', '.');
+    }
+
     private function namaVarian(Variant $varian): ?string
     {
         $bagian = array_filter([$varian->ukuran, $varian->warna, $varian->ketebalan]);
