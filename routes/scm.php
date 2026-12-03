@@ -24,6 +24,14 @@ Route::middleware(['auth', 'active', 'role:admin_scm'])->group(function () {
     Route::post('/admin/purchase-order', [PurchaseOrderController::class, 'simpan'])
         ->name('admin.purchase-order.simpan');
 
+    Route::get('/admin/purchase-order/{id}/whatsapp', [PurchaseOrderController::class, 'whatsapp'])
+        ->whereNumber('id')
+        ->name('admin.purchase-order.whatsapp');
+
+    Route::post('/admin/purchase-order/{id}/kirim', [PurchaseOrderController::class, 'kirim'])
+        ->whereNumber('id')
+        ->name('admin.purchase-order.kirim');
+
     Route::get('/admin/stok', [StokController::class, 'daftar'])
         ->name('admin.stok.index');
 
