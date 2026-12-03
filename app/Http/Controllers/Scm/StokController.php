@@ -9,7 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** FR-SCM-01 #1 (UC-44): daftar stok; #4: opname; #5: kartu stok; #6: stok awal. */
+/** FR-SCM-01 #1 (UC-44): daftar stok; #4: opname; #5: kartu stok; #6: stok awal. FR-SCM-02 #1 (UC-47): batas minimum. */
 class StokController extends Controller
 {
     public function daftar(): JsonResponse
@@ -42,6 +42,32 @@ class StokController extends Controller
         }
 
         return $tersedia <= $minimum ? 'menipis' : 'aman';
+    }
+
+    /** FR-SCM-02 #1 (UC-47): simpan reorder point; status daftar ikut berubah. */
+    public function minimum(Request $request, int $id): JsonResponse
+    {
+        $varian = Variant::find($id);
+
+        if ($varian === null) {
+            return response()->json(['message' => 'Varian tidak ditemukan'], 404);
+        }
+
+        $data = $request->validate([
+            'stok_minimum' => ['required', 'integer', 'min:0'],
+        ]);
+
+        $varian->update(['stok_minimum' => $data['stok_minimum']]);
+
+        return response()->json(['data' => [
+            'id' => $varian->id,
+            'sku' => $varian->sku,
+            'stok_fisik' => $varian->stok_fisik,
+            'stok_direservasi' => $varian->stok_direservasi,
+            'stok_tersedia' => $varian->stok_tersedia,
+            'stok_minimum' => $varian->stok_minimum,
+            'status' => $this->status($varian->stok_tersedia, $varian->stok_minimum),
+        ]]);
     }
 
     /** FR-SCM-01 #4 (UC-46): angka fisik menjadi kebenaran; selisih dicatat untuk audit. */
