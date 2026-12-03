@@ -130,6 +130,36 @@ class PurchaseOrderController extends Controller
         ]]);
     }
 
+    /** FR-SCM-03 #3 (UC-49): distributor setuju lewat WhatsApp; Admin mencatat estimasi kirim. */
+    public function konfirmasiDistributor(Request $request, int $id): JsonResponse
+    {
+        $po = PurchaseOrder::find($id);
+
+        if ($po === null) {
+            return response()->json(['message' => 'Purchase Order tidak ditemukan'], 404);
+        }
+
+        $data = $request->validate([
+            'estimasi_tanggal_kirim' => ['required', 'date'],
+        ]);
+
+        if ($po->status !== 'dikirim') {
+            return response()->json(['message' => 'Perubahan status tidak valid'], 422);
+        }
+
+        $po->update([
+            'status' => 'diproses_distributor',
+            'estimasi_tanggal_kirim' => $data['estimasi_tanggal_kirim'],
+        ]);
+
+        return response()->json(['data' => [
+            'id' => $po->id,
+            'nomor_po' => $po->nomor_po,
+            'status' => $po->status,
+            'estimasi_tanggal_kirim' => $po->estimasi_tanggal_kirim?->toDateString(),
+        ]]);
+    }
+
     private function pesanWhatsapp(PurchaseOrder $po): string
     {
         $baris = ['PO '.$po->nomor_po, $po->distributor->nama_toko, ''];
