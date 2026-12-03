@@ -9,9 +9,41 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-/** FR-SCM-01 #6: Admin SCM mengisi stok awal varian yang baru dibuat. */
+/** FR-SCM-01 #1 (UC-44): daftar stok gudang; #6: input stok awal varian baru. */
 class StokController extends Controller
 {
+    public function daftar(): JsonResponse
+    {
+        $varian = Variant::query()
+            ->with('product:id,nama')
+            ->orderBy('sku')
+            ->get();
+
+        return response()->json(['data' => $varian->map(fn (Variant $satu): array => [
+            'id' => $satu->id,
+            'sku' => $satu->sku,
+            'nama_produk' => $satu->product?->nama,
+            'stok_fisik' => $satu->stok_fisik,
+            'stok_direservasi' => $satu->stok_direservasi,
+            'stok_tersedia' => $satu->stok_tersedia,
+            'stok_minimum' => $satu->stok_minimum,
+            'status' => $this->status($satu->stok_tersedia, $satu->stok_minimum),
+        ])->all()]);
+    }
+
+    /**
+     * `habis` diperiksa lebih dulu: varian dengan minimum 0 dan tersedia 0
+     * tidak boleh tertutup aturan `menipis` (<=).
+     */
+    private function status(int $tersedia, int $minimum): string
+    {
+        if ($tersedia <= 0) {
+            return 'habis';
+        }
+
+        return $tersedia <= $minimum ? 'menipis' : 'aman';
+    }
+
     public function awal(Request $request, int $id): JsonResponse
     {
         $varian = Variant::find($id);
