@@ -163,6 +163,49 @@ class PurchaseOrderController extends Controller
     }
 
     /**
+     * FR-SCM-03 #6 (UC-51): PO `dibuat` bebas dibatalkan; PO yang sudah dikirim
+     * hanya dengan persetujuan distributor. Pembatalan tidak mencatat biaya.
+     */
+    public function batal(Request $request, int $id): JsonResponse
+    {
+        $po = PurchaseOrder::find($id);
+
+        if ($po === null) {
+            return response()->json(['message' => 'Purchase Order tidak ditemukan'], 404);
+        }
+
+        $data = $request->validate([
+            'alasan_pembatalan' => ['required', 'string', 'max:1000'],
+            'persetujuan_distributor' => ['nullable', 'boolean'],
+        ]);
+
+        if (! in_array($po->status, ['dibuat', 'dikirim', 'diproses_distributor'], true)) {
+            return response()->json(['message' => 'Perubahan status tidak valid'], 422);
+        }
+
+        // Distributor tidak punya akun (AS-06), jadi persetujuannya dinyatakan
+        // Admin lewat penanda ini sebelum PO yang sudah terkirim dibatalkan.
+        if ($po->status !== 'dibuat' && ($data['persetujuan_distributor'] ?? false) !== true) {
+            throw ValidationException::withMessages([
+                'persetujuan_distributor' => 'Pembatalan PO yang sudah dikirim butuh persetujuan distributor',
+            ]);
+        }
+
+        $po->update([
+            'status' => 'dibatalkan',
+            'alasan_pembatalan' => $data['alasan_pembatalan'],
+        ]);
+
+        return response()->json(['data' => [
+            'id' => $po->id,
+            'nomor_po' => $po->nomor_po,
+            'status' => $po->status,
+            'alasan_pembatalan' => $po->alasan_pembatalan,
+            'dibatalkan_pada' => $po->updated_at?->toIso8601String(),
+        ]]);
+    }
+
+    /**
      * FR-SCM-03 #4/#5 (UC-50): Stok Fisik bertambah dari jumlah aktual yang
      * diterima, selisih dicatat, lalu PO menjadi `selesai`.
      */
