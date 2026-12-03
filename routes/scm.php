@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Scm\DistributorController;
+use App\Http\Controllers\Scm\LaporanKeuanganController;
 use App\Http\Controllers\Scm\PurchaseOrderController;
 use App\Http\Controllers\Scm\StokController;
 use Illuminate\Support\Facades\Route;
@@ -43,6 +44,9 @@ Route::middleware(['auth', 'active', 'role:admin_scm'])->group(function () {
     Route::post('/admin/purchase-order/{id}/batal', [PurchaseOrderController::class, 'batal'])
         ->whereNumber('id')
         ->name('admin.purchase-order.batal');
+
+    Route::get('/admin/laporan-keuangan', [LaporanKeuanganController::class, 'index'])
+        ->name('admin.laporan-keuangan.index');
 
     Route::get('/admin/stok', [StokController::class, 'daftar'])
         ->name('admin.stok.index');
