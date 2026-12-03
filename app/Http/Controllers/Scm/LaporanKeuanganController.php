@@ -1,0 +1,89 @@
+<?php
+
+namespace App\Http\Controllers\Scm;
+
+use App\Http\Controllers\Controller;
+use App\Models\GoodsReceipt;
+use App\Models\Payment;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+
+/**
+ * FR-SCM-05 #1-#3 (UC-53): laporan keuangan dihitung saat diminta, bukan tabel.
+ * Pemasukan dari pembayaran `lunas`; pengeluaran dari PO `selesai` memakai
+ * jumlah aktual yang diterima, bukan jumlah yang dipesan.
+ */
+class LaporanKeuanganController extends Controller
+{
+    public function index(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'dari' => ['nullable', 'date'],
+            'sampai' => ['nullable', 'date', 'after_or_equal:dari'],
+        ]);
+
+        // Default: bulan berjalan, supaya halaman langsung menampilkan periode
+        // yang paling sering dibutuhkan tanpa parameter tambahan.
+        $dari = isset($data['dari'])
+            ? Carbon::parse($data['dari'])->startOfDay()
+            : now()->startOfMonth()->startOfDay();
+        $sampai = isset($data['sampai'])
+            ? Carbon::parse($data['sampai'])->endOfDay()
+            : now()->endOfDay();
+
+        if ($dari->gt($sampai)) {
+            return response()->json([
+                'message' => 'Rentang tanggal tidak valid',
+                'errors' => ['sampai' => ['Tanggal akhir tidak boleh sebelum tanggal awal']],
+            ], 422);
+        }
+
+        $pemasukan = Payment::query()
+            ->with('order:id,nomor_pesanan')
+            ->where('status', 'lunas')
+            ->whereBetween('dibayar_pada', [$dari, $sampai])
+            ->orderBy('dibayar_pada')
+            ->orderBy('id')
+            ->get()
+            ->map(fn (Payment $bayar): array => [
+                'tanggal' => $bayar->dibayar_pada?->toIso8601String(),
+                'nomor_pesanan' => $bayar->order?->nomor_pesanan,
+                'nominal' => $bayar->jumlah,
+            ])
+            ->all();
+
+        $pengeluaran = GoodsReceipt::query()
+            ->join('purchase_order_items as item', 'item.id', '=', 'goods_receipts.purchase_order_item_id')
+            ->join('purchase_orders as po', 'po.id', '=', 'item.purchase_order_id')
+            ->join('distributors as distributor', 'distributor.id', '=', 'po.distributor_id')
+            ->where('po.status', 'selesai')
+            ->whereBetween('goods_receipts.tanggal_terima', [$dari->toDateString(), $sampai->toDateString()])
+            ->groupBy('po.id', 'po.nomor_po', 'distributor.nama_toko')
+            ->orderByRaw('max(goods_receipts.tanggal_terima)')
+            ->selectRaw('po.nomor_po, distributor.nama_toko as distributor, max(goods_receipts.tanggal_terima) as tanggal, sum(goods_receipts.jumlah_diterima * item.harga_beli) as nominal')
+            ->get()
+            ->map(fn ($baris): array => [
+                'tanggal' => $baris->tanggal,
+                'nomor_po' => $baris->nomor_po,
+                'distributor' => $baris->distributor,
+                'nominal' => (int) $baris->nominal,
+            ])
+            ->all();
+
+        $totalPemasukan = array_sum(array_column($pemasukan, 'nominal'));
+        $totalPengeluaran = array_sum(array_column($pengeluaran, 'nominal'));
+
+        return response()->json(['data' => [
+            'periode' => [
+                'dari' => $dari->toDateString(),
+                'sampai' => $sampai->toDateString(),
+            ],
+            'pemasukan' => $pemasukan,
+            'total_pemasukan' => $totalPemasukan,
+            'pengeluaran' => $pengeluaran,
+            'total_pengeluaran' => $totalPengeluaran,
+            'laba_kotor' => $totalPemasukan - $totalPengeluaran,
+        ]]);
+    }
+}
