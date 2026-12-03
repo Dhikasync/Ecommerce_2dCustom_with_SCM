@@ -12,6 +12,10 @@ Route::middleware(['auth', 'active', 'role:admin_scm'])->group(function () {
         ->whereNumber('id')
         ->name('admin.stok.kartu');
 
+    Route::put('/admin/stok/varian/{id}/minimum', [StokController::class, 'minimum'])
+        ->whereNumber('id')
+        ->name('admin.stok.minimum');
+
     Route::post('/admin/stok/varian/{id}/opname', [StokController::class, 'opname'])
         ->whereNumber('id')
         ->name('admin.stok.opname');
