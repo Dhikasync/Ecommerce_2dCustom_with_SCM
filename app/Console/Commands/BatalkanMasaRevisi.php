@@ -8,6 +8,7 @@ use App\Models\Notification;
 use App\Models\Order;
 use App\Models\OrderStatusHistory;
 use App\Models\Produk\Variant;
+use App\Models\StockMovement;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -69,7 +70,25 @@ class BatalkanMasaRevisi extends Command
             }
 
             foreach ($segar->orderItems()->whereNotNull('variant_id')->get()->groupBy('variant_id') as $variantId => $item) {
-                Variant::whereKey($variantId)->lockForUpdate()->first()?->decrement('stok_direservasi', (int) $item->sum('quantity'));
+                $varian = Variant::whereKey($variantId)->lockForUpdate()->first();
+
+                if ($varian === null) {
+                    continue;
+                }
+
+                $jumlah = (int) $item->sum('quantity');
+                $varian->decrement('stok_direservasi', $jumlah);
+
+                StockMovement::create([
+                    'variant_id' => $varian->id,
+                    'tipe' => 'pembatalan',
+                    'jumlah_masuk' => 0,
+                    'jumlah_keluar' => 0,
+                    'stok_fisik_setelah' => $varian->stok_fisik,
+                    'stok_direservasi_setelah' => $varian->stok_direservasi,
+                    'alasan' => 'Masa revisi desain berakhir',
+                    'referensi' => 'pesanan:'.$segar->nomor_pesanan,
+                ]);
             }
 
             foreach ($desain as $d) {
