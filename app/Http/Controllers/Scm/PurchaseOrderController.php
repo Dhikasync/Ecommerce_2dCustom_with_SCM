@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Scm;
 use App\Http\Controllers\Controller;
 use App\Models\Produk\Variant;
 use App\Models\PurchaseOrder;
+use App\Models\StockMovement;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * FR-SCM-03 #1 (UC-49): PO berstatus "Dibuat" berisi item, quantity restock,
@@ -157,6 +159,151 @@ class PurchaseOrderController extends Controller
             'nomor_po' => $po->nomor_po,
             'status' => $po->status,
             'estimasi_tanggal_kirim' => $po->estimasi_tanggal_kirim?->toDateString(),
+        ]]);
+    }
+
+    /**
+     * FR-SCM-03 #4/#5 (UC-50): Stok Fisik bertambah dari jumlah aktual yang
+     * diterima, selisih dicatat, lalu PO menjadi `selesai`.
+     */
+    public function barangMasuk(Request $request, int $id): JsonResponse
+    {
+        $po = PurchaseOrder::with('purchaseOrderItems')->find($id);
+
+        if ($po === null) {
+            return response()->json(['message' => 'Purchase Order tidak ditemukan'], 404);
+        }
+
+        if (! in_array($po->status, ['dikirim', 'diproses_distributor'], true)) {
+            return response()->json(['message' => 'Perubahan status tidak valid'], 422);
+        }
+
+        $data = $request->validate([
+            'tanggal_terima' => ['required', 'date'],
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.purchase_order_item_id' => ['required', 'integer'],
+            'items.*.jumlah_diterima' => ['required', 'integer', 'min:0'],
+            'items.*.catatan_selisih' => ['nullable', 'string'],
+        ]);
+
+        $milik = $po->purchaseOrderItems->keyBy('id');
+        $dikirim = array_column($data['items'], 'purchase_order_item_id');
+        $galat = [];
+
+        foreach ($data['items'] as $i => $baris) {
+            if (! $milik->has($baris['purchase_order_item_id'])) {
+                $galat["items.$i.purchase_order_item_id"] = 'Item bukan milik Purchase Order ini';
+            }
+        }
+
+        // Setiap item PO harus muncul tepat sekali: 0 berarti tidak datang,
+        // sehingga tidak ada item yang lupa diisi jumlah aktualnya.
+        if (count(array_unique($dikirim)) !== $milik->count()) {
+            $galat['items'] = 'Jumlah penerimaan seluruh item PO wajib diisi tepat sekali';
+        }
+
+        $total = 0;
+
+        foreach ($data['items'] as $i => $baris) {
+            $item = $milik->get($baris['purchase_order_item_id']);
+
+            if ($item === null) {
+                continue;
+            }
+
+            $total += $baris['jumlah_diterima'];
+
+            if ($baris['jumlah_diterima'] !== $item->quantity
+                && trim((string) ($baris['catatan_selisih'] ?? '')) === '') {
+                $galat["items.$i.catatan_selisih"] = 'Catatan selisih wajib diisi bila jumlah diterima berbeda dari PO';
+            }
+        }
+
+        if ($total < 1) {
+            $galat['items'] = 'Minimal satu item harus diterima';
+        }
+
+        if ($galat !== []) {
+            throw ValidationException::withMessages($galat);
+        }
+
+        $hasil = DB::transaction(function () use ($po, $data) {
+            $segar = PurchaseOrder::whereKey($po->id)->lockForUpdate()->first();
+
+            if ($segar === null || ! in_array($segar->status, ['dikirim', 'diproses_distributor'], true)) {
+                return null;
+            }
+
+            $item = $segar->purchaseOrderItems()->get()->keyBy('id');
+
+            // Kunci varian berurutan supaya dua penerimaan bersamaan tidak
+            // saling menimpa angka Stok Fisik.
+            $varian = Variant::whereIn('id', $item->pluck('variant_id')->filter()->unique()->sort()->values())
+                ->lockForUpdate()
+                ->get()
+                ->keyBy('id');
+
+            $baris = [];
+
+            foreach ($data['items'] as $satu) {
+                $poItem = $item[$satu['purchase_order_item_id']];
+                $jumlah = $satu['jumlah_diterima'];
+                $fisik = null;
+
+                $poItem->goodsReceipts()->create([
+                    'jumlah_diterima' => $jumlah,
+                    'tanggal_terima' => $data['tanggal_terima'],
+                    'catatan_selisih' => $satu['catatan_selisih'] ?? null,
+                ]);
+
+                // Varian yang sudah dihapus tetap dicatat penerimaannya, tetapi
+                // tidak ada baris stok yang bisa ditambah (FR-PROD-01 #5).
+                if ($jumlah > 0 && isset($varian[$poItem->variant_id])) {
+                    $satuVarian = $varian[$poItem->variant_id];
+                    $satuVarian->update(['stok_fisik' => $satuVarian->stok_fisik + $jumlah]);
+                    $fisik = $satuVarian->stok_fisik;
+
+                    StockMovement::create([
+                        'variant_id' => $satuVarian->id,
+                        'tipe' => 'restock',
+                        'jumlah_masuk' => $jumlah,
+                        'jumlah_keluar' => 0,
+                        'stok_fisik_setelah' => $fisik,
+                        'stok_direservasi_setelah' => $satuVarian->stok_direservasi,
+                        'alasan' => $segar->nomor_po,
+                        'referensi' => 'po:'.$segar->nomor_po,
+                    ]);
+                }
+
+                $baris[] = [
+                    'purchase_order_item_id' => $poItem->id,
+                    'variant_id' => $poItem->variant_id,
+                    'nama_produk' => $poItem->nama_produk,
+                    'nama_varian' => $poItem->nama_varian,
+                    'sku' => $poItem->sku,
+                    'quantity' => $poItem->quantity,
+                    'jumlah_diterima' => $jumlah,
+                    'selisih' => $jumlah - $poItem->quantity,
+                    'catatan_selisih' => $satu['catatan_selisih'] ?? null,
+                    'stok_fisik' => $fisik,
+                ];
+            }
+
+            $segar->update(['status' => 'selesai']);
+
+            return ['po' => $segar, 'items' => $baris];
+        });
+
+        if ($hasil === null) {
+            return response()->json(['message' => 'Perubahan status tidak valid'], 422);
+        }
+
+        return response()->json(['data' => [
+            'id' => $hasil['po']->id,
+            'nomor_po' => $hasil['po']->nomor_po,
+            'status' => $hasil['po']->status,
+            'tanggal_terima' => $data['tanggal_terima'],
+            'items' => $hasil['items'],
         ]]);
     }
 
