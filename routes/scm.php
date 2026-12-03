@@ -1,11 +1,26 @@
 <?php
 
+use App\Http\Controllers\Scm\DistributorController;
 use App\Http\Controllers\Scm\PurchaseOrderController;
 use App\Http\Controllers\Scm\StokController;
 use Illuminate\Support\Facades\Route;
 
 /** FR-SCM-01: stok gudang hanya untuk Admin SCM (NFR-SEC-03). */
 Route::middleware(['auth', 'active', 'role:admin_scm'])->group(function () {
+    Route::get('/admin/distributor', [DistributorController::class, 'index'])
+        ->name('admin.distributor.index');
+
+    Route::post('/admin/distributor', [DistributorController::class, 'simpan'])
+        ->name('admin.distributor.simpan');
+
+    Route::get('/admin/distributor/{id}', [DistributorController::class, 'detail'])
+        ->whereNumber('id')
+        ->name('admin.distributor.detail');
+
+    Route::put('/admin/distributor/{id}', [DistributorController::class, 'ubah'])
+        ->whereNumber('id')
+        ->name('admin.distributor.ubah');
+
     Route::post('/admin/purchase-order', [PurchaseOrderController::class, 'simpan'])
         ->name('admin.purchase-order.simpan');
 
