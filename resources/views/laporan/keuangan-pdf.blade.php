@@ -77,10 +77,36 @@
         </tbody>
     </table>
 
+    <h2>Koreksi Refund</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>Tanggal</th>
+                <th>Nomor Pesanan</th>
+                <th class="nominal">Nominal</th>
+            </tr>
+        </thead>
+        <tbody>
+            @forelse ($rekap['koreksi'] as $koreksi)
+                <tr>
+                    <td>{{ \Illuminate\Support\Carbon::parse($koreksi['tanggal'])->timezone('Asia/Jakarta')->format('d/m/Y H:i') }}</td>
+                    <td>{{ $koreksi['nomor_pesanan'] }}</td>
+                    <td class="nominal">Rp {{ number_format($koreksi['nominal'], 0, ',', '.') }}</td>
+                </tr>
+            @empty
+                <tr><td colspan="3" class="kosong">Tidak ada refund pada periode ini.</td></tr>
+            @endforelse
+            <tr class="total">
+                <td colspan="2">Total Koreksi</td>
+                <td class="nominal">Rp {{ number_format($rekap['total_koreksi'], 0, ',', '.') }}</td>
+            </tr>
+        </tbody>
+    </table>
+
     <h2>Laba Kotor</h2>
     <table>
         <tr class="total">
-            <td>Pemasukan - Pengeluaran</td>
+            <td>Pemasukan + Koreksi - Pengeluaran</td>
             <td class="nominal">Rp {{ number_format($rekap['laba_kotor'], 0, ',', '.') }}</td>
         </tr>
     </table>

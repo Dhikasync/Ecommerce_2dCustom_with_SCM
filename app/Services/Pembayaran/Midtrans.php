@@ -143,6 +143,25 @@ class Midtrans
     }
 
     /**
+     * FR-PAYM-04 #2, AS-10: refund penuh sebesar nominal yang dibayar.
+     * `refund_key` membuat permintaan yang sama tidak diproses dua kali.
+     *
+     * @throws MidtransException
+     */
+    public function refund(string $nomorPesanan, int $jumlah, string $alasan): void
+    {
+        $response = $this->kirim(
+            fn (PendingRequest $peminta) => $peminta->post('/v2/'.rawurlencode($nomorPesanan).'/refund', [
+                'refund_key' => 'refund-'.$nomorPesanan,
+                'amount' => $jumlah,
+                'reason' => $alasan,
+            ]),
+        );
+
+        $this->pastikanBerhasil($response);
+    }
+
+    /**
      * KM-02, srs.md:297: keaslian notifikasi dibuktikan dengan
      * sha512(order_id + status_code + gross_amount + server_key). Tanpa ini,
      * siapa pun yang tahu URL webhook bisa mengaku sebagai Midtrans.
