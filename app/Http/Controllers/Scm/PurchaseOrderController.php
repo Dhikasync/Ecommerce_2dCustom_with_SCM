@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Scm;
 
 use App\Http\Controllers\Controller;
+use App\Models\GoodsReceipt;
 use App\Models\Produk\Variant;
 use App\Models\PurchaseOrder;
+use App\Models\PurchaseOrderItem;
 use App\Models\StockMovement;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -108,6 +110,104 @@ class PurchaseOrderController extends Controller
             'pesan' => $pesan,
             'tautan' => 'https://wa.me/'.$this->nomorWhatsapp($po->distributor->no_hp).'?text='.rawurlencode($pesan),
         ]]);
+    }
+
+    /**
+     * FR-SCM-04 #4 (UC-52): status dan histori PO dalam satu halaman, supaya
+     * Admin dapat menyampaikannya manual ke distributor yang tidak punya akses.
+     */
+    public function detail(int $id): JsonResponse
+    {
+        $po = PurchaseOrder::with([
+            'distributor:id,nama_toko,no_hp',
+            'purchaseOrderItems.goodsReceipts',
+        ])->find($id);
+
+        if ($po === null) {
+            return response()->json(['message' => 'Purchase Order tidak ditemukan'], 404);
+        }
+
+        $items = $po->purchaseOrderItems->sortBy('id')->values();
+
+        $barangMasuk = $items
+            ->flatMap(fn (PurchaseOrderItem $item) => $item->goodsReceipts
+                ->sortBy('id')
+                ->values()
+                ->map(fn (GoodsReceipt $terima): array => [
+                    'purchase_order_item_id' => $item->id,
+                    'nama_produk' => $item->nama_produk,
+                    'sku' => $item->sku,
+                    'tanggal_terima' => $terima->tanggal_terima?->format('Y-m-d'),
+                    'jumlah_diterima' => $terima->jumlah_diterima,
+                    'catatan_selisih' => $terima->catatan_selisih,
+                ]))
+            ->values();
+
+        return response()->json(['data' => [
+            'id' => $po->id,
+            'nomor_po' => $po->nomor_po,
+            'status' => $po->status,
+            'total_biaya' => $po->total_biaya,
+            'estimasi_tanggal_kirim' => $po->estimasi_tanggal_kirim?->format('Y-m-d'),
+            'catatan' => $po->catatan,
+            'alasan_pembatalan' => $po->alasan_pembatalan,
+            'dibuat_pada' => $po->created_at?->toIso8601String(),
+            'diperbarui_pada' => $po->updated_at?->toIso8601String(),
+            'distributor' => [
+                'id' => $po->distributor->id,
+                'nama_toko' => $po->distributor->nama_toko,
+                'no_hp' => $po->distributor->no_hp,
+            ],
+            'items' => $items->map(fn (PurchaseOrderItem $item): array => [
+                'id' => $item->id,
+                'variant_id' => $item->variant_id,
+                'nama_produk' => $item->nama_produk,
+                'nama_varian' => $item->nama_varian,
+                'sku' => $item->sku,
+                'quantity' => $item->quantity,
+                'harga_beli' => $item->harga_beli,
+                'subtotal' => $item->quantity * $item->harga_beli,
+                'jumlah_diterima' => (int) $item->goodsReceipts->sum('jumlah_diterima'),
+            ])->all(),
+            'barang_masuk' => $barangMasuk->all(),
+        ]]);
+    }
+
+    /**
+     * FR-SCM-04 #3 (UC-52): catatan komunikasi ditambahkan, bukan ditimpa, agar
+     * tetap menjadi bagian histori PO. Waktu ditulis WIB (NFR-LOC-01).
+     */
+    public function catatan(Request $request, int $id): JsonResponse
+    {
+        $po = PurchaseOrder::find($id);
+
+        if ($po === null) {
+            return response()->json(['message' => 'Purchase Order tidak ditemukan'], 404);
+        }
+
+        $data = $request->validate([
+            'catatan' => ['required', 'string', 'max:1000'],
+        ]);
+
+        $isi = trim($data['catatan']);
+
+        if ($isi === '') {
+            throw ValidationException::withMessages(['catatan' => 'Catatan wajib diisi']);
+        }
+
+        $baris = '['.now()->timezone('Asia/Jakarta')->format('d/m/Y H.i').' WIB] '.$isi;
+        $lama = (string) $po->catatan;
+
+        $po->update([
+            'catatan' => $lama === '' ? $baris : $lama."\n".$baris,
+        ]);
+
+        return response()->json(['data' => [
+            'id' => $po->id,
+            'nomor_po' => $po->nomor_po,
+            'status' => $po->status,
+            'catatan' => $po->catatan,
+        ]], 201);
     }
 
     /** FR-SCM-03 #2 (UC-49): status baru `dikirim` setelah Admin mengonfirmasi pesan terkirim. */
