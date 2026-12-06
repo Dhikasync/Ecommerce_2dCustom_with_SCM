@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Scm;
 use App\Http\Controllers\Controller;
 use App\Models\Produk\Variant;
 use App\Models\StockMovement;
+use App\Services\Scm\KabarStok;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -12,6 +13,8 @@ use Illuminate\Support\Facades\DB;
 /** FR-SCM-01 #1 (UC-44): daftar stok; #4: opname; #5: kartu stok; #6: stok awal. FR-SCM-02 #1 (UC-47): batas minimum. */
 class StokController extends Controller
 {
+    public function __construct(private readonly KabarStok $kabarStok) {}
+
     public function daftar(): JsonResponse
     {
         $varian = Variant::query()
@@ -27,21 +30,8 @@ class StokController extends Controller
             'stok_direservasi' => $satu->stok_direservasi,
             'stok_tersedia' => $satu->stok_tersedia,
             'stok_minimum' => $satu->stok_minimum,
-            'status' => $this->status($satu->stok_tersedia, $satu->stok_minimum),
+            'status' => $this->kabarStok->status($satu->stok_tersedia, $satu->stok_minimum),
         ])->all()]);
-    }
-
-    /**
-     * `habis` diperiksa lebih dulu: varian dengan minimum 0 dan tersedia 0
-     * tidak boleh tertutup aturan `menipis` (<=).
-     */
-    private function status(int $tersedia, int $minimum): string
-    {
-        if ($tersedia <= 0) {
-            return 'habis';
-        }
-
-        return $tersedia <= $minimum ? 'menipis' : 'aman';
     }
 
     /** FR-SCM-02 #1 (UC-47): simpan reorder point; status daftar ikut berubah. */
@@ -57,7 +47,11 @@ class StokController extends Controller
             'stok_minimum' => ['required', 'integer', 'min:0'],
         ]);
 
+        $statusSebelum = $this->kabarStok->status($varian->stok_tersedia, $varian->stok_minimum);
         $varian->update(['stok_minimum' => $data['stok_minimum']]);
+
+        // Batas minimum yang naik di atas stok juga membuat status menjadi menipis.
+        $this->kabarStok->periksa($varian, $statusSebelum);
 
         return response()->json(['data' => [
             'id' => $varian->id,
@@ -66,7 +60,7 @@ class StokController extends Controller
             'stok_direservasi' => $varian->stok_direservasi,
             'stok_tersedia' => $varian->stok_tersedia,
             'stok_minimum' => $varian->stok_minimum,
-            'status' => $this->status($varian->stok_tersedia, $varian->stok_minimum),
+            'status' => $this->kabarStok->status($varian->stok_tersedia, $varian->stok_minimum),
         ]]);
     }
 
@@ -92,7 +86,9 @@ class StokController extends Controller
             }
 
             $selisih = $data['stok_fisik'] - $segar->stok_fisik;
+            $statusSebelum = $this->kabarStok->status($segar->stok_tersedia, $segar->stok_minimum);
             $segar->update(['stok_fisik' => $data['stok_fisik']]);
+            $this->kabarStok->periksa($segar, $statusSebelum);
 
             StockMovement::create([
                 'variant_id' => $segar->id,

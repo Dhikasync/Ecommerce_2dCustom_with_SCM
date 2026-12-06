@@ -16,6 +16,7 @@ use App\Models\Produk\Variant;
 use App\Models\Profil\Address;
 use App\Models\ShopSetting;
 use App\Services\Profil\RajaOngkir;
+use App\Services\Scm\KabarStok;
 use App\Support\GambarPublik;
 use App\Support\MasalahItemKeranjang;
 use App\Support\RingkasanPesanan;
@@ -51,7 +52,10 @@ class CheckoutController extends Controller
     /** Respons checkout memuat alamat dan nomor telepon: jangan disimpan perantara. */
     private const CACHE_CONTROL = 'no-store, private';
 
-    public function __construct(private readonly RajaOngkir $rajaOngkir) {}
+    public function __construct(
+        private readonly RajaOngkir $rajaOngkir,
+        private readonly KabarStok $kabarStok,
+    ) {}
 
     /**
      * Skenario #2, #3, #6: isi checkout sebelum pesanan dibentuk. Alamat utama
@@ -212,7 +216,13 @@ class CheckoutController extends Controller
                 'sla_hari' => $custom ? $produk->sla_hari : null,
             ]);
 
-            $varian[$satu->variant_id]->increment('stok_direservasi', $satu->quantity);
+            $satuVarian = $varian[$satu->variant_id];
+            $statusSebelum = $this->kabarStok->status($satuVarian->stok_tersedia, $satuVarian->stok_minimum);
+
+            $satuVarian->increment('stok_direservasi', $satu->quantity);
+
+            // FR-SCM-02 #2/#3: reservasi menurunkan Stok Tersedia di etalase.
+            $this->kabarStok->periksa($satuVarian->refresh(), $statusSebelum);
 
             if ($satu->design_id !== null) {
                 Design::whereKey($satu->design_id)->update(['status' => 'menunggu_validasi']);
