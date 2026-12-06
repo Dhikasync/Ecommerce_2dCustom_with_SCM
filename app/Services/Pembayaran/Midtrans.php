@@ -126,6 +126,23 @@ class Midtrans
     }
 
     /**
+     * FR-ORDR-02 #1: menutup tautan pembayaran yang masih terbuka di Midtrans,
+     * supaya tautan yang sudah dibagikan tidak dapat dibayar lagi. Pemanggil
+     * memperlakukan kegagalan sebagai best-effort, karena status Dibatalkan
+     * sudah tersimpan dan SinkronPembayaran tidak menghidupkannya kembali.
+     *
+     * @throws MidtransException
+     */
+    public function kedaluwarsakan(string $nomorPesanan): void
+    {
+        $response = $this->kirim(
+            fn (PendingRequest $peminta) => $peminta->post('/v2/'.rawurlencode($nomorPesanan).'/expire'),
+        );
+
+        $this->pastikanBerhasil($response);
+    }
+
+    /**
      * KM-02, srs.md:297: keaslian notifikasi dibuktikan dengan
      * sha512(order_id + status_code + gross_amount + server_key). Tanpa ini,
      * siapa pun yang tahu URL webhook bisa mengaku sebagai Midtrans.

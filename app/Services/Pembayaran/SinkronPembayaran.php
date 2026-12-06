@@ -200,7 +200,7 @@ class SinkronPembayaran
     }
 
     /** Pembatalan sebelum Lunas: reservasi dikembalikan, Stok Fisik tidak disentuh. */
-    private function lepasReservasi(Order $pesanan): void
+    public function lepasReservasi(Order $pesanan): void
     {
         foreach ($this->jumlahPerVarian($pesanan) as $variantId => $jumlah) {
             $varian = Variant::whereKey($variantId)->lockForUpdate()->first();

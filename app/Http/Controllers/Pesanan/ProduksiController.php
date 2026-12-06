@@ -7,6 +7,7 @@ use App\Models\Design;
 use App\Models\Order;
 use App\Models\OrderStatusHistory;
 use App\Services\Pesanan\KabarStatusPesanan;
+use App\Services\Pesanan\PembatalanPesanan;
 use App\Support\GambarPublik;
 use App\Support\RingkasanPesanan;
 use Illuminate\Http\JsonResponse;
@@ -23,7 +24,10 @@ class ProduksiController extends Controller
 
     private const PESAN_WORK_ORDER = 'Work order hanya tersedia untuk pesanan custom yang Diproses';
 
-    public function __construct(private readonly KabarStatusPesanan $kabar) {}
+    public function __construct(
+        private readonly KabarStatusPesanan $kabar,
+        private readonly PembatalanPesanan $pembatalan,
+    ) {}
 
     /** FR-ORDR-03 #1/#3: antrean produksi diurutkan menurut tenggat SLA. */
     public function daftar(): JsonResponse
@@ -134,6 +138,12 @@ class ProduksiController extends Controller
 
         if ($pesanan->status !== $dari) {
             return response()->json(['message' => self::PESAN_TIDAK_VALID], 422);
+        }
+
+        // srs.md:729: permohonan pembatalan yang belum diputuskan menahan
+        // perubahan status menjadi Siap Kirim.
+        if ($this->pembatalan->adaPermohonanMenunggu($pesanan)) {
+            return response()->json(['message' => PembatalanPesanan::PESAN_TAHAN_PENGIRIMAN], 422);
         }
 
         if ($custom) {
@@ -263,6 +273,12 @@ class ProduksiController extends Controller
 
         if ($pesanan->status !== 'siap_kirim') {
             return response()->json(['message' => self::PESAN_TIDAK_VALID], 422);
+        }
+
+        // srs.md:729: pesanan tidak boleh berangkat selama pembatalannya
+        // masih ditinjau Admin.
+        if ($this->pembatalan->adaPermohonanMenunggu($pesanan)) {
+            return response()->json(['message' => PembatalanPesanan::PESAN_TAHAN_PENGIRIMAN], 422);
         }
 
         $data = $request->validate([
