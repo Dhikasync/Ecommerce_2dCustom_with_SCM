@@ -6,8 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\GoodsReceipt;
 use App\Models\Payment;
 use App\Models\Produk\Variant;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 
 /**
@@ -18,6 +20,53 @@ use Illuminate\Support\Carbon;
 class LaporanKeuanganController extends Controller
 {
     public function index(Request $request): JsonResponse
+    {
+        [$dari, $sampai, $galat] = $this->periode($request);
+
+        if ($galat !== null) {
+            return $galat;
+        }
+
+        return response()->json(['data' => $this->rekap($dari, $sampai)]);
+    }
+
+    /**
+     * FR-SCM-05 #5 (UC-53): laporan periode yang sudah tampil diunduh sebagai
+     * PDF atau CSV, memakai perhitungan yang sama dengan halaman laporan.
+     */
+    public function ekspor(Request $request): Response|JsonResponse
+    {
+        $request->validate(['format' => ['required', 'string', 'in:pdf,csv']]);
+
+        [$dari, $sampai, $galat] = $this->periode($request);
+
+        if ($galat !== null) {
+            return $galat;
+        }
+
+        $rekap = $this->rekap($dari, $sampai);
+        $nama = 'laporan-keuangan-'.$dari->toDateString().'_sd_'.$sampai->toDateString();
+
+        if ($request->string('format')->toString() === 'csv') {
+            return response("\xEF\xBB\xBF".$this->csv($rekap, $dari, $sampai), 200, [
+                'Content-Type' => 'text/csv; charset=UTF-8',
+                'Content-Disposition' => 'attachment; filename='.$nama.'.csv',
+            ]);
+        }
+
+        $pdf = Pdf::loadView('laporan.keuangan-pdf', [
+            'rekap' => $rekap,
+            'judul' => $nama,
+        ])->setPaper('a4');
+
+        return response($pdf->output(), 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => 'attachment; filename='.$nama.'.pdf',
+        ]);
+    }
+
+    /** Periode laporan: parameter opsional, default bulan berjalan (WIB). */
+    private function periode(Request $request): array
     {
         $data = $request->validate([
             'dari' => ['nullable', 'date'],
@@ -33,13 +82,19 @@ class LaporanKeuanganController extends Controller
             ? Carbon::parse($data['sampai'])->endOfDay()
             : now()->endOfDay();
 
-        if ($dari->gt($sampai)) {
-            return response()->json([
+        $galat = $dari->gt($sampai)
+            ? response()->json([
                 'message' => 'Rentang tanggal tidak valid',
                 'errors' => ['sampai' => ['Tanggal akhir tidak boleh sebelum tanggal awal']],
-            ], 422);
-        }
+            ], 422)
+            : null;
 
+        return [$dari, $sampai, $galat];
+    }
+
+    /** Satu perhitungan untuk halaman dan unduhan, supaya angkanya tidak berbeda. */
+    private function rekap(Carbon $dari, Carbon $sampai): array
+    {
         $pemasukan = Payment::query()
             ->with('order:id,nomor_pesanan')
             ->where('status', 'lunas')
@@ -75,7 +130,7 @@ class LaporanKeuanganController extends Controller
         $totalPemasukan = array_sum(array_column($pemasukan, 'nominal'));
         $totalPengeluaran = array_sum(array_column($pengeluaran, 'nominal'));
 
-        return response()->json(['data' => [
+        return [
             'periode' => [
                 'dari' => $dari->toDateString(),
                 'sampai' => $sampai->toDateString(),
@@ -85,7 +140,42 @@ class LaporanKeuanganController extends Controller
             'pengeluaran' => $pengeluaran,
             'total_pengeluaran' => $totalPengeluaran,
             'laba_kotor' => $totalPemasukan - $totalPengeluaran,
-        ]]);
+        ];
+    }
+
+    /** CSV memakai pemisah `;` agar langsung terbaca Excel setelan Indonesia. */
+    private function csv(array $rekap, Carbon $dari, Carbon $sampai): string
+    {
+        $baris = [
+            'Periode;'.$dari->format('d/m/Y').' - '.$sampai->format('d/m/Y'),
+            'Jenis;Tanggal;Nomor;Keterangan;Nominal',
+        ];
+
+        foreach ($rekap['pemasukan'] as $masuk) {
+            $baris[] = implode(';', [
+                'Pemasukan',
+                Carbon::parse($masuk['tanggal'])->timezone('Asia/Jakarta')->format('d/m/Y H:i'),
+                $masuk['nomor_pesanan'],
+                '',
+                $masuk['nominal'],
+            ]);
+        }
+
+        foreach ($rekap['pengeluaran'] as $keluar) {
+            $baris[] = implode(';', [
+                'Pengeluaran',
+                Carbon::parse($keluar['tanggal'])->format('d/m/Y'),
+                $keluar['nomor_po'],
+                $keluar['distributor'],
+                $keluar['nominal'],
+            ]);
+        }
+
+        $baris[] = 'Total Pemasukan;;;;'.$rekap['total_pemasukan'];
+        $baris[] = 'Total Pengeluaran;;;;'.$rekap['total_pengeluaran'];
+        $baris[] = 'Laba Kotor;;;;'.$rekap['laba_kotor'];
+
+        return implode("\r\n", $baris)."\r\n";
     }
 
     /**
