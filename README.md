@@ -119,6 +119,7 @@ routes/checkout.php                      # ringkasan, ongkir, buat pesanan (FR-C
 routes/pembayaran.php                    # transaksi Snap + cek status (FR-PAYM-01 #1/#5)
 routes/notifikasi-pembayaran.php         # webhook gateway, di luar grup `web` (FR-PAYM-01 #2/#3/#4)
 routes/pesanan.php                       # daftar pesanan User + filter status (FR-ORDR-01 #1)
+routes/notifikasi.php                    # daftar notifikasi in-app, jumlah belum dibaca, tanda baca
 routes/scm.php                           # stok, PO, distributor, laporan Admin SCM (FR-SCM-01 #1/#4/#5/#6, FR-SCM-02 #1-#3, FR-SCM-03 #1-#6, FR-SCM-04 #1-#4, FR-SCM-05 #1-#5)
 routes/console.php                       # jadwal `orders:kedaluwarsa` + `orders:revisi-kedaluwarsa` tiap menit (FR-SYS-01 #1/#2)
 routes/web.php                           # halaman utama
@@ -238,7 +239,7 @@ php artisan test
 
 Pengujian berjalan di basis data terpisah `nichibag_test` (diatur di `phpunit.xml`), memakai PostgreSQL — bukan SQLite — supaya constraint dan tipe kolom yang dipakai produksi ikut teruji.
 
-Status terakhir: **734 test lulus, 3053 assertion** (dijalankan lokal dan otomatis di CI).
+Status terakhir: **746 test lulus, 3107 assertion** (dijalankan lokal dan otomatis di CI).
 
 Setiap push dan pull request ke `main` menjalankan `.github/workflows/tests.yml` di GitHub Actions: PHP 8.5, PostgreSQL 18, pemeriksaan format Laravel Pint, lalu seluruh test. Pekerjaan dianggap selesai hanya kalau badge CI hijau.
 
@@ -373,6 +374,10 @@ Semua route dipisah per modul di `routes/*.php` dan memakai session guard. Respo
 | GET | `/desain/editor/{product}` | `desain.editor` | **tanpa** `auth` (Guest boleh mengustomisasi) | FR-CDSN-02 #1/#10 - pembuka editor: `produk`, `template` (kanvas + `area_*` + `file_url`), dan `draft` terakhir milik User yang login (status `draft`/`perlu_revisi`) beserta `catatan_revisi`; `?template_id=` memilih template lain milik produk itu; `422` "Editor hanya tersedia untuk produk custom" / "Produk custom belum punya template desain aktif" / "Template desain tidak tersedia" |
 | GET | `/desain/{id}/preview` | `desain.preview` | `auth`, `active` | FR-CDSN-04 #1/#4 - data render preview: `kanvas`, `template` (`file_url`), `elemen` terurut menurut `z` dengan `url` untuk gambar, dan `preview_gambar` bila sudah pernah disimpan; `422` "Preview gagal dimuat, periksa kembali elemen desain" bila berkas gambar elemen hilang/rusak; desain milik User lain `404` |
 | POST | `/desain/{id}/preview` | `desain.preview.store` | `auth`, `active` | FR-CDSN-04 #3 - simpan PNG hasil render klien (multipart `file`, maks 10 MB) ke `desain/preview/{id}/` dan isi `designs.preview_gambar`; `422` "Pilih gambar preview yang akan disimpan" / "Format file tidak didukung, gunakan PNG" / "Ukuran file melebihi batas maksimum" / "Desain ini tidak dapat diubah lagi"; preview lama dilepas saat diganti |
+| GET | `/notifikasi` | `notifikasi.index` | `auth`, `active` | Sisi terima notifikasi in-app: hanya milik sendiri, terbaru dulu, `?belum_dibaca=1`, `?tipe=`, `?per_page=` (1-100, bawaan 20). `data[]` berisi `id`, `judul`, `pesan`, `tipe`, `is_dibaca`, `dibuat_pada`; `jumlah_belum_dibaca` dihitung dari seluruh milik User, bukan hasil saringan |
+| GET | `/notifikasi/jumlah` | `notifikasi.jumlah` | `auth`, `active` | Jumlah `belum_dibaca` milik User untuk badge |
+| PUT | `/notifikasi/baca-semua` | `notifikasi.baca-semua` | `auth`, `active` | Tandai semua notifikasi milik sendiri sebagai dibaca; balasan `diubah` (jumlah baris) dan `belum_dibaca: 0` |
+| PUT | `/notifikasi/{id}/baca` | `notifikasi.baca` | `auth`, `active` | Tandai satu notifikasi dibaca. Notifikasi milik orang lain dijawab `404` "Notifikasi tidak ditemukan", sama seperti yang tidak ada |
 
 ### Keputusan di luar dokumen
 
@@ -492,6 +497,7 @@ SRS dan User Story tidak mengatur hal-hal berikut; nilainya dipilih saat impleme
 - **Histori PO disusun dari data yang ada (FR-SCM-04 #4)**: dokumen tidak menetapkan tabel riwayat status PO, jadi `GET /admin/purchase-order/{id}` menampilkan status terkini, `dibuat_pada`/`diperbarui_pada`, item beserta jumlah aktual diterima, `goods_receipts` sebagai histori penerimaan, catatan komunikasi, dan alasan pembatalan - tanpa tabel riwayat baru.
 - **Nilai persediaan memakai Stok Fisik dan PO selesai (FR-SCM-05 #4)**: AC hanya menyebut "jumlah stok x harga beli terakhir". Dipakai Stok Fisik karena barang yang sudah direservasi tetap milik toko sampai dikirim, dan harga beli diambil dari penerimaan terakhir PO `selesai` (`tanggal_terima` terbaru) karena hanya PO selesai yang harganya benar-benar dibayar - konsisten dengan FR-SCM-05 #2. Varian tanpa riwayat beli tetap tampil dengan `harga_beli_terakhir: null` dan `nilai: 0` supaya Admin melihat varian yang belum punya acuan harga. Endpoint terpisah `GET /admin/laporan-stok` dipakai karena AC #4 meminta "laporan stok", bukan periode keuangan.
 - **Ekspor memakai perhitungan yang sama dengan halaman laporan (FR-SCM-05 #5)**: `GET /admin/laporan-keuangan/ekspor` memanggil `rekap()` yang sama, jadi angka di PDF/CSV tidak mungkin berbeda dari halaman laporan. PDF dibuat `barryvdh/laravel-dompdf`; CSV ditulis manual dengan pemisah `;` dan BOM UTF-8 supaya langsung terbaca Excel setelan Indonesia, tanpa menambah dependency spreadsheet. Nama berkas memuat periode agar unduhan tidak saling menimpa. Dokumen tidak menetapkan nama berkas, susunan kolom, maupun pemisah CSV - semua itu dipilih agar mudah dibaca, bukan dikarang sebagai aturan bisnis.
+- **Sisi terima notifikasi in-app ditambahkan (bukan FR baru)**: banyak AC WAJIB berbunyi "User/Admin menerima notifikasi". Pengirimannya sudah ada dan teruji, tetapi selama tidak ada jalur baca, notifikasi tidak pernah sampai ke penerima. Empat route memakai tabel `notifications` yang sudah ada (`is_dibaca`, `tipe`) tanpa kolom atau migrasi baru. Notifikasi milik orang lain dijawab `404` yang sama dengan yang tidak ada supaya keberadaannya tidak bisa ditebak. Tidak ada hapus/arsip karena tidak ada AC yang memintanya.
 - **Stok awal ditolak kalau varian sudah berstok (FR-SCM-01 #6)**: endpoint Admin SCM hanya untuk varian baru dengan `stok_fisik = 0`. Pengecekan dilakukan sebelum dan di dalam transaksi bertunda `lockForUpdate` agar dua permintaan bersamaan tidak mengisi dua kali. `stock_movements` menjadi satu-satunya bukti alasan dan jumlah awal; `stok_tersedia` tetap dihitung, bukan disimpan.
 - **Nomor resi divalidasi dengan `trim()` (FR-ORDR-04 #2)**: aturan `required` menganggap spasi sebagai nilai terisi, jadi pengecekan manual diperlukan supaya `"   "` tetap dijawab "Nomor resi wajib diisi". `dikirim_pada` dicatat saat ini karena FR-SYS-01 #5 (OPSIONAL) akan menghitung 3 hari kalender dari titik pengiriman.
 - **SLA pesanan memakai yang terpanjang**: FR-CDSN-06 menetapkan estimasi per produk custom, sedangkan checkout bisa berisi beberapa produk. Produksi baru selesai setelah item paling lama ikut selesai, jadi respons memakai `max(sla_hari)` dan `order_items.sla_hari` menyimpan salinan per item (FR-CDSN-07 #3: pesanan berjalan tidak ikut berubah saat SLA produk diubah).
