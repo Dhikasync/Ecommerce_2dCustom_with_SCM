@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Desain\DesainController;
 use App\Http\Controllers\Pesanan\PembatalanController;
+use App\Http\Controllers\Pesanan\PermohonanPembatalanController;
 use App\Http\Controllers\Pesanan\PesananController;
 use App\Http\Controllers\Pesanan\ProduksiController;
 use Illuminate\Support\Facades\Route;
@@ -36,6 +37,20 @@ Route::middleware(['auth', 'active'])->group(function () {
 Route::middleware(['auth', 'active', 'role:admin_ecommerce'])->group(function () {
     Route::get('/admin/pesanan', [ProduksiController::class, 'daftar'])
         ->name('admin.pesanan.index');
+
+    // FR-ORDR-06 #1: antrean permohonan pembatalan paling lama di atas.
+    Route::get('/admin/permohonan-pembatalan', [PermohonanPembatalanController::class, 'index'])
+        ->name('admin.permohonan-pembatalan.index');
+
+    // FR-ORDR-06 #2: setujui + pilihan perlakuan stok.
+    Route::post('/admin/permohonan-pembatalan/{id}/setujui', [PermohonanPembatalanController::class, 'setujui'])
+        ->whereNumber('id')
+        ->name('admin.permohonan-pembatalan.setujui');
+
+    // FR-ORDR-06 #3/#4: tolak dengan alasan wajib.
+    Route::post('/admin/permohonan-pembatalan/{id}/tolak', [PermohonanPembatalanController::class, 'tolak'])
+        ->whereNumber('id')
+        ->name('admin.permohonan-pembatalan.tolak');
 
     Route::put('/admin/pesanan/{nomor}/desain', [DesainController::class, 'ubahOlehAdmin'])
         ->name('admin.pesanan.desain.update');

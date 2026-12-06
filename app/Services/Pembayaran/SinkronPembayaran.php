@@ -224,6 +224,40 @@ class SinkronPembayaran
         }
     }
 
+    /**
+     * FR-ORDR-06 #2, FR-SCM-01 #3/#5: pembatalan setelah Lunas. Stok Fisik
+     * hanya bertambah bila Admin memilih "barang masih utuh". Apa pun
+     * pilihannya, kartu stok tetap mencatat keputusan itu supaya angka gudang
+     * dan riwayatnya bisa dipertanggungjawabkan.
+     */
+    public function perlakukanStokSetelahPembatalan(Order $pesanan, bool $dikembalikan): void
+    {
+        foreach ($this->jumlahPerVarian($pesanan) as $variantId => $jumlah) {
+            $varian = Variant::whereKey($variantId)->lockForUpdate()->first();
+
+            if ($varian === null) {
+                continue;
+            }
+
+            if ($dikembalikan) {
+                $varian->increment('stok_fisik', $jumlah);
+            }
+
+            StockMovement::create([
+                'variant_id' => $varian->id,
+                'tipe' => 'pembatalan',
+                'jumlah_masuk' => $dikembalikan ? $jumlah : 0,
+                'jumlah_keluar' => 0,
+                'stok_fisik_setelah' => $varian->stok_fisik,
+                'stok_direservasi_setelah' => $varian->stok_direservasi,
+                'alasan' => $dikembalikan
+                    ? 'Pembatalan setelah Lunas (stok dikembalikan)'
+                    : 'Pembatalan setelah Lunas (stok tidak dikembalikan)',
+                'referensi' => 'pesanan:'.$pesanan->nomor_pesanan,
+            ]);
+        }
+    }
+
     /** @return array<int, int> variant_id => total quantity, digabung bila varian sama. */
     private function jumlahPerVarian(Order $pesanan): array
     {
