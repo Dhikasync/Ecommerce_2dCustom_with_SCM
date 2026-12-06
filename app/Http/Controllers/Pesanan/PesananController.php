@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\OrderStatusHistory;
 use App\Services\Pesanan\KabarStatusPesanan;
+use App\Services\Pesanan\PembatalanPesanan;
 use App\Services\Profil\RajaOngkir;
 use App\Support\PelacakanKurir;
 use App\Support\RingkasanPesanan;
@@ -26,6 +27,7 @@ class PesananController extends Controller
     public function __construct(
         private readonly KabarStatusPesanan $kabar,
         private readonly RajaOngkir $rajaongkir,
+        private readonly PembatalanPesanan $pembatalan,
     ) {}
 
     /**
@@ -70,6 +72,9 @@ class PesananController extends Controller
         }
 
         $data = RingkasanPesanan::untukDetail($pesanan);
+        // FR-ORDR-02 #2/#4: tombol mana yang tersedia ditentukan server, bukan
+        // ditebak klien dari status.
+        $data['pembatalan'] = $this->pembatalan->ringkasan($pesanan);
         $data['pesan_tracking'] = null;
         $data['riwayat_tracking'] = [];
 

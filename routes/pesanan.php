@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Desain\DesainController;
+use App\Http\Controllers\Pesanan\PembatalanController;
 use App\Http\Controllers\Pesanan\PesananController;
 use App\Http\Controllers\Pesanan\ProduksiController;
 use Illuminate\Support\Facades\Route;
@@ -21,6 +22,14 @@ Route::middleware(['auth', 'active'])->group(function () {
 
     Route::post('/pesanan/{nomor}/terima', [PesananController::class, 'terima'])
         ->name('pesanan.terima');
+
+    // FR-ORDR-02 #1: pembatalan mandiri sebelum Lunas.
+    Route::post('/pesanan/{nomor}/batalkan', [PembatalanController::class, 'batalkan'])
+        ->name('pesanan.batalkan');
+
+    // FR-ORDR-02 #2: permohonan pembatalan setelah Lunas.
+    Route::post('/pesanan/{nomor}/permohonan-pembatalan', [PembatalanController::class, 'ajukan'])
+        ->name('pesanan.permohonan-pembatalan');
 });
 
 // FR-ORDR-03 #1/#2/#5/#6/#7 + FR-ORDR-04 #1/#2: aksi Admin Ecommerce.
