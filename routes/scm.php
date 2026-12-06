@@ -56,6 +56,9 @@ Route::middleware(['auth', 'active', 'role:admin_scm'])->group(function () {
     Route::get('/admin/laporan-keuangan', [LaporanKeuanganController::class, 'index'])
         ->name('admin.laporan-keuangan.index');
 
+    Route::get('/admin/laporan-stok', [LaporanKeuanganController::class, 'stok'])
+        ->name('admin.laporan-stok.index');
+
     Route::get('/admin/stok', [StokController::class, 'daftar'])
         ->name('admin.stok.index');
 

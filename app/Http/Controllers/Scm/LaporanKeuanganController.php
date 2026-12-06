@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Scm;
 use App\Http\Controllers\Controller;
 use App\Models\GoodsReceipt;
 use App\Models\Payment;
+use App\Models\Produk\Variant;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -84,6 +85,50 @@ class LaporanKeuanganController extends Controller
             'pengeluaran' => $pengeluaran,
             'total_pengeluaran' => $totalPengeluaran,
             'laba_kotor' => $totalPemasukan - $totalPengeluaran,
+        ]]);
+    }
+
+    /**
+     * FR-SCM-05 #4 (UC-53): estimasi nilai persediaan = Stok Fisik x harga beli
+     * terakhir dari PO `selesai`. Varian tanpa riwayat beli tetap tampil, nilai 0.
+     */
+    public function stok(): JsonResponse
+    {
+        // `distinct on` memilih penerimaan terbaru per varian; PostgreSQL adalah
+        // satu-satunya basis data proyek (srs.md:1032), jadi tidak perlu portabel.
+        $harga = GoodsReceipt::query()
+            ->join('purchase_order_items as item', 'item.id', '=', 'goods_receipts.purchase_order_item_id')
+            ->join('purchase_orders as po', 'po.id', '=', 'item.purchase_order_id')
+            ->where('po.status', 'selesai')
+            ->whereNotNull('item.variant_id')
+            ->orderBy('item.variant_id')
+            ->orderByDesc('goods_receipts.tanggal_terima')
+            ->orderByDesc('goods_receipts.id')
+            ->selectRaw('distinct on (item.variant_id) item.variant_id, item.harga_beli')
+            ->get()
+            ->mapWithKeys(fn ($baris): array => [(int) $baris->variant_id => (int) $baris->harga_beli]);
+
+        $items = Variant::query()
+            ->with('product:id,nama')
+            ->orderBy('sku')
+            ->get()
+            ->map(function (Variant $satu) use ($harga): array {
+                $hargaBeli = $harga->get($satu->id);
+
+                return [
+                    'variant_id' => $satu->id,
+                    'sku' => $satu->sku,
+                    'nama_produk' => $satu->product?->nama,
+                    'stok_fisik' => $satu->stok_fisik,
+                    'stok_direservasi' => $satu->stok_direservasi,
+                    'harga_beli_terakhir' => $hargaBeli,
+                    'nilai' => $hargaBeli === null ? 0 : $satu->stok_fisik * $hargaBeli,
+                ];
+            });
+
+        return response()->json(['data' => [
+            'total_nilai' => $items->sum('nilai'),
+            'items' => $items->all(),
         ]]);
     }
 }
