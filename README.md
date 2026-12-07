@@ -293,7 +293,7 @@ php artisan test
 
 Pengujian berjalan di basis data terpisah `nichibag_test` (diatur di `phpunit.xml`), memakai PostgreSQL — bukan SQLite — supaya constraint dan tipe kolom yang dipakai produksi ikut teruji.
 
-Status terakhir: **847 test lulus, 3624 assertion** (dijalankan lokal dan otomatis di CI).
+Status terakhir: **856 test lulus, 3668 assertion** (dijalankan lokal dan otomatis di CI).
 
 Setiap push dan pull request ke `main` menjalankan `.github/workflows/tests.yml` di GitHub Actions: PHP 8.5, PostgreSQL 18, pemeriksaan format Laravel Pint, lalu seluruh test. Pekerjaan dianggap selesai hanya kalau badge CI hijau.
 
@@ -785,6 +785,7 @@ SRS dan User Story tidak mengatur hal-hal berikut; nilainya dipilih saat impleme
 - **Checkout belum membuat baris `payments`**: scheduler menandai `kedaluwarsa` pada baris yang ada, dan tetap membatalkan pesanan bila barisnya belum lahir. Karena itu pesanan yang belum pernah dibuka halaman pembayarannya tidak mungkin lolos dari pembatalan hanya karena tidak punya tagihan.
 - **Berkas template dan berkas desain ikut dilepas saat barisnya hilang (FR-CDSN-01/#3/#4)**: `templates.product_id` dan `users` memakai CASCADE, sehingga baris bisa hilang tanpa melewati controller. `ProductController::hapus()` mengumpulkan `templates.file` sebelum produk dihapus, dan `Design::booted()` menghapus `preview_gambar` serta folder `desain/gambar/{id}` dan `desain/preview/{id}` pada event `deleting`. Tanpa itu, disk menyimpan berkas yang tidak lagi bisa diakses dari aplikasi.
 - **Hapus varian tetap meng-cascade kartu stoknya (FR-PROD-01 #5)**: SRS hanya mensyaratkan "tidak memiliki pesanan aktif" dan kode juga menolak varian yang masih berstok, jadi hapus varian berstok 0 tetap diizinkan walaupun `stock_movements` lamanya ikut hilang. Konsekuensinya dicatat di sini, bukan ditutupi: kartu stok varian yang sudah dihapus tidak dapat ditampilkan lagi. Jejak pelaku aksi sensitif (penyesuaian stok, perubahan harga, persetujuan pembatalan) adalah urusan NFR-SEC-07 lewat `audit_logs`, bukan kolom baru di `stock_movements` — daftar kolom kartu stok di SRS tidak memuat pelaku.
+- **Jejak audit ditulis satu pintu (NFR-SEC-07)**: `App\Services\Audit\JejakAudit` menulis `audit_logs` dengan bentuk `data_lama`/`data_baru` yang sama untuk semua aksi, sehingga riwayat tidak berbeda-beda bentuk per modul. Tiga aksi dicatat: `penyesuaian_stok` (opname) menyimpan stok fisik dan reservasi sebelum/sesudah; `perubahan_harga` (`products` dan `variants`) hanya ditulis bila angka harga benar-benar berubah, bukan setiap penyimpanan ulang; `persetujuan_pembatalan` dan `penolakan_pembatalan` menyimpan status permohonan, status pesanan, dan pilihan `stok_dikembalikan`. Penolakan ikut dicatat karena keputusan itu juga mengubah nasib pesanan User, walau NFR-SEC-07 hanya menyebut "persetujuan". Semua penulisan berada di dalam transaksi yang sama dengan perubahannya, jadi aksi yang gagal (mis. refund ditolak gateway) tidak meninggalkan jejak setengah jadi. `created_at` menjadi waktunya dan `user_id` pelakunya; tidak ada endpoint baca karena dokumen tidak memintanya - jejak dibaca langsung dari basis data saat audit.
 
 ## Aturan proyek yang tidak boleh dilanggar
 

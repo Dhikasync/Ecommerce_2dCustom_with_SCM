@@ -8,6 +8,7 @@ use App\Models\Notification;
 use App\Models\OrderItem;
 use App\Models\Produk\Product;
 use App\Models\Produk\Variant;
+use App\Services\Audit\JejakAudit;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -31,6 +32,8 @@ class VariantController extends Controller
     private const PESAN_PESANAN_AKTIF = 'Varian masih memiliki pesanan aktif dan tidak dapat dihapus';
 
     private const STATUS_PESANAN_SELESAI = ['selesai', 'dibatalkan'];
+
+    public function __construct(private readonly JejakAudit $jejakAudit) {}
 
     public function daftar(int $id): JsonResponse
     {
@@ -93,7 +96,23 @@ class VariantController extends Controller
             return $this->tidakDitemukan();
         }
 
-        $varian->update($this->validasi($request, $varian));
+        DB::transaction(function () use ($request, $varian) {
+            $hargaLama = $varian->harga;
+
+            $varian->update($this->validasi($request, $varian));
+
+            // NFR-SEC-07: harga varian adalah harga yang dibayar User.
+            if ($varian->harga !== $hargaLama) {
+                $this->jejakAudit->catat(
+                    $request->user()->id,
+                    'perubahan_harga',
+                    'variants',
+                    $varian->id,
+                    ['harga' => $hargaLama],
+                    ['harga' => $varian->harga],
+                );
+            }
+        });
 
         return response()->json([
             'message' => 'Varian berhasil diubah',

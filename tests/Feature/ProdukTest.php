@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuditLog;
 use App\Models\Auth\User;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -269,6 +270,37 @@ class ProdukTest extends TestCase
             ->assertJsonPath('message', 'Produk berhasil diubah')
             ->assertJsonPath('data.nama', 'Tas Rotan Besar')
             ->assertJsonPath('data.harga_dasar', 175000);
+    }
+
+    /** NFR-SEC-07: perubahan harga dasar produk termasuk aksi sensitif. */
+    public function test_perubahan_harga_produk_mencatat_jejak_audit(): void
+    {
+        $produk = Product::create($this->dataProduk());
+        $admin = $this->adminEcommerce();
+
+        $this->actingAs($admin)
+            ->putJson('/admin/produk/'.$produk->id, $this->dataProduk(['harga_dasar' => 175000]))
+            ->assertOk();
+
+        $jejak = AuditLog::sole();
+        $this->assertSame($admin->id, $jejak->user_id);
+        $this->assertSame('perubahan_harga', $jejak->aksi);
+        $this->assertSame('products', $jejak->entitas);
+        $this->assertSame($produk->id, $jejak->entitas_id);
+        $this->assertSame(['harga_dasar' => 150000], $jejak->data_lama);
+        $this->assertSame(['harga_dasar' => 175000], $jejak->data_baru);
+    }
+
+    /** Menyimpan ulang tanpa mengubah harga bukan aksi sensitif. */
+    public function test_simpan_produk_tanpa_mengubah_harga_tidak_membuat_jejak(): void
+    {
+        $produk = Product::create($this->dataProduk());
+
+        $this->actingAs($this->adminEcommerce())
+            ->putJson('/admin/produk/'.$produk->id, $this->dataProduk(['nama' => 'Tas Rotan Baru']))
+            ->assertOk();
+
+        $this->assertSame(0, AuditLog::count());
     }
 
     public function test_ubah_tanpa_mengirim_status_tidak_menghidupkan_produk_nonaktif(): void

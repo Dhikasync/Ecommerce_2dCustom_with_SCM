@@ -6,6 +6,7 @@ use App\Models\Auth\User;
 use App\Models\CancellationRequest;
 use App\Models\Order;
 use App\Models\OrderStatusHistory;
+use App\Services\Audit\JejakAudit;
 use App\Services\Pembayaran\RefundPembayaran;
 use App\Services\Pembayaran\SinkronPembayaran;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +38,7 @@ class KeputusanPembatalan
         private readonly RefundPembayaran $refund,
         private readonly SinkronPembayaran $sinkron,
         private readonly KabarStatusPesanan $kabar,
+        private readonly JejakAudit $jejakAudit,
     ) {}
 
     /**
@@ -88,6 +90,9 @@ class KeputusanPembatalan
 
             $this->sinkron->perlakukanStokSetelahPembatalan($pesanan, $stokDikembalikan);
 
+            $statusPesananLama = $pesanan->status;
+            $stokDikembalikanLama = $segar->stok_dikembalikan;
+
             OrderStatusHistory::create([
                 'order_id' => $pesanan->id,
                 'status_lama' => $pesanan->status,
@@ -106,6 +111,25 @@ class KeputusanPembatalan
                 'stok_dikembalikan' => $stokDikembalikan,
                 'diputuskan_oleh' => $admin->id,
             ]);
+
+            // NFR-SEC-07: keputusan Admin atas pembatalan berjejak, termasuk
+            // perlakuan stok yang dipilih.
+            $this->jejakAudit->catat(
+                $admin->id,
+                'persetujuan_pembatalan',
+                'cancellation_requests',
+                $segar->id,
+                [
+                    'status' => 'menunggu_persetujuan',
+                    'status_pesanan' => $statusPesananLama,
+                    'stok_dikembalikan' => $stokDikembalikanLama,
+                ],
+                [
+                    'status' => 'disetujui',
+                    'status_pesanan' => $pesanan->status,
+                    'stok_dikembalikan' => $segar->stok_dikembalikan,
+                ],
+            );
 
             return [
                 'berhasil' => true,
@@ -145,6 +169,19 @@ class KeputusanPembatalan
                 'alasan_penolakan' => $alasan,
                 'diputuskan_oleh' => $admin->id,
             ]);
+
+            // NFR-SEC-07: penolakan juga keputusan sensitif Admin.
+            $this->jejakAudit->catat(
+                $admin->id,
+                'penolakan_pembatalan',
+                'cancellation_requests',
+                $segar->id,
+                ['status' => 'menunggu_persetujuan'],
+                [
+                    'status' => 'ditolak',
+                    'alasan_penolakan' => $segar->alasan_penolakan,
+                ],
+            );
 
             return [
                 'berhasil' => true,

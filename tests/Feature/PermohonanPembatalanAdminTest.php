@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Mail\Pesanan\PembayaranMail;
+use App\Models\AuditLog;
 use App\Models\Auth\User;
 use App\Models\CancellationRequest;
 use App\Models\Notification;
@@ -476,6 +477,84 @@ class PermohonanPembatalanAdminTest extends TestCase
         $this->assertStringContainsString('Barang sudah masuk produksi', $notifikasi->pesan);
 
         Mail::assertSent(PembayaranMail::class, fn (PembayaranMail $mail) => $mail->hasTo($this->user->email));
+    }
+
+    /** NFR-SEC-07: persetujuan pembatalan adalah aksi sensitif Admin. */
+    public function test_setujui_mencatat_jejak_audit(): void
+    {
+        $this->fakedRefundBerhasil();
+
+        $pesanan = $this->pesanan('diproses');
+        $this->pembayaran($pesanan);
+        $permohonan = $this->permohonan($pesanan);
+        $admin = $this->adminEcommerce();
+
+        $this->actingAs($admin)
+            ->postJson('/admin/permohonan-pembatalan/'.$permohonan->id.'/setujui', [
+                'stok_dikembalikan' => true,
+            ])
+            ->assertOk();
+
+        $jejak = AuditLog::sole();
+        $this->assertSame($admin->id, $jejak->user_id);
+        $this->assertSame('persetujuan_pembatalan', $jejak->aksi);
+        $this->assertSame('cancellation_requests', $jejak->entitas);
+        $this->assertSame($permohonan->id, $jejak->entitas_id);
+        $this->assertSame([
+            'status' => 'menunggu_persetujuan',
+            'status_pesanan' => 'diproses',
+            'stok_dikembalikan' => null,
+        ], $jejak->data_lama);
+        $this->assertSame([
+            'status' => 'disetujui',
+            'status_pesanan' => 'dibatalkan',
+            'stok_dikembalikan' => true,
+        ], $jejak->data_baru);
+    }
+
+    /** Penolakan juga keputusan sensitif, jadi ikut berjejak. */
+    public function test_tolak_mencatat_jejak_audit(): void
+    {
+        Http::fake();
+
+        $pesanan = $this->pesanan('diproses');
+        $this->pembayaran($pesanan);
+        $permohonan = $this->permohonan($pesanan);
+        $admin = $this->adminEcommerce();
+
+        $this->actingAs($admin)
+            ->postJson('/admin/permohonan-pembatalan/'.$permohonan->id.'/tolak', [
+                'alasan_penolakan' => 'Barang sudah masuk produksi',
+            ])
+            ->assertOk();
+
+        $jejak = AuditLog::sole();
+        $this->assertSame($admin->id, $jejak->user_id);
+        $this->assertSame('penolakan_pembatalan', $jejak->aksi);
+        $this->assertSame('cancellation_requests', $jejak->entitas);
+        $this->assertSame($permohonan->id, $jejak->entitas_id);
+        $this->assertSame(['status' => 'menunggu_persetujuan'], $jejak->data_lama);
+        $this->assertSame([
+            'status' => 'ditolak',
+            'alasan_penolakan' => 'Barang sudah masuk produksi',
+        ], $jejak->data_baru);
+    }
+
+    public function test_refund_gagal_tidak_meninggalkan_jejak_audit(): void
+    {
+        Http::fake(['*' => Http::response(['status_message' => 'Refund rejected'], 500)]);
+
+        $pesanan = $this->pesanan('diproses');
+        $this->pembayaran($pesanan);
+        $permohonan = $this->permohonan($pesanan);
+
+        $this->actingAs($this->adminEcommerce())
+            ->postJson('/admin/permohonan-pembatalan/'.$permohonan->id.'/setujui', [
+                'stok_dikembalikan' => true,
+            ])
+            ->assertStatus(502);
+
+        $this->assertSame(0, AuditLog::count());
     }
 
     public function test_alasan_penolakan_wajib_diisi(): void

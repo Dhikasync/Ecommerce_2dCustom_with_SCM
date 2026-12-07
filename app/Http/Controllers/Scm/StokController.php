@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Scm;
 use App\Http\Controllers\Controller;
 use App\Models\Produk\Variant;
 use App\Models\StockMovement;
+use App\Services\Audit\JejakAudit;
 use App\Services\Scm\KabarStok;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,7 +14,10 @@ use Illuminate\Support\Facades\DB;
 /** FR-SCM-01 #1 (UC-44): daftar stok; #4: opname; #5: kartu stok; #6: stok awal. FR-SCM-02 #1 (UC-47): batas minimum. */
 class StokController extends Controller
 {
-    public function __construct(private readonly KabarStok $kabarStok) {}
+    public function __construct(
+        private readonly KabarStok $kabarStok,
+        private readonly JejakAudit $jejakAudit,
+    ) {}
 
     public function daftar(): JsonResponse
     {
@@ -86,6 +90,10 @@ class StokController extends Controller
             }
 
             $selisih = $data['stok_fisik'] - $segar->stok_fisik;
+            $lama = [
+                'stok_fisik' => $segar->stok_fisik,
+                'stok_direservasi' => $segar->stok_direservasi,
+            ];
             $statusSebelum = $this->kabarStok->status($segar->stok_tersedia, $segar->stok_minimum);
             $segar->update(['stok_fisik' => $data['stok_fisik']]);
             $this->kabarStok->periksa($segar, $statusSebelum);
@@ -100,6 +108,20 @@ class StokController extends Controller
                 'alasan' => $data['alasan'],
                 'referensi' => 'admin_scm:'.$request->user()->id,
             ]);
+
+            // NFR-SEC-07: pelaku, waktu, dan perubahan ikut tersimpan dalam
+            // transaksi yang sama dengan perubahan stoknya.
+            $this->jejakAudit->catat(
+                $request->user()->id,
+                'penyesuaian_stok',
+                'variants',
+                $segar->id,
+                $lama,
+                [
+                    'stok_fisik' => $segar->stok_fisik,
+                    'stok_direservasi' => $segar->stok_direservasi,
+                ],
+            );
 
             return ['varian' => $segar, 'selisih' => $selisih];
         });
