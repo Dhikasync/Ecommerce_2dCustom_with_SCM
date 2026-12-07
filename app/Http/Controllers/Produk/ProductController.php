@@ -108,9 +108,11 @@ class ProductController extends Controller
         ]);
     }
 
-    /**
-     * FR-PROD-01 #5. Ditolak juga saat varian berstok: CASCADE akan membuang
+    /** FR-PROD-01 #5. Ditolak juga saat varian berstok: CASCADE akan membuang
      * angka stok dan kartu stoknya, wilayah Admin SCM.
+     *
+     * Template ikut ter-cascade di database (FR-CDSN-01), jadi berkas
+     * templatenya juga dilepas di sini — bukan hanya barisnya.
      */
     public function hapus(int $id): JsonResponse
     {
@@ -141,7 +143,7 @@ class ProductController extends Controller
             return response()->json(['message' => self::PESAN_PESANAN_AKTIF], 422);
         }
 
-        $berkas = $produk->berkasGambar();
+        $berkas = array_merge($produk->berkasGambar(), $produk->templates()->pluck('file')->all());
 
         $produk->delete();
 
