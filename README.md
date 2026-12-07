@@ -293,7 +293,7 @@ php artisan test
 
 Pengujian berjalan di basis data terpisah `nichibag_test` (diatur di `phpunit.xml`), memakai PostgreSQL — bukan SQLite — supaya constraint dan tipe kolom yang dipakai produksi ikut teruji.
 
-Status terakhir: **856 test lulus, 3668 assertion** (dijalankan lokal dan otomatis di CI).
+Status terakhir: **860 test lulus, 3707 assertion** (dijalankan lokal dan otomatis di CI).
 
 Setiap push dan pull request ke `main` menjalankan `.github/workflows/tests.yml` di GitHub Actions: PHP 8.5, PostgreSQL 18, pemeriksaan format Laravel Pint, lalu seluruh test. Pekerjaan dianggap selesai hanya kalau badge CI hijau.
 
@@ -351,6 +351,25 @@ proyek — jangan pernah dimasukkan ke repo.
 
 Bukti bahwa perbaikan berhasil bukan dari `php -i`, melainkan dari aplikasi: hitung ongkir
 mengembalikan tarif (bukan `422`) dan halaman pembayaran menghasilkan `snap_token`.
+
+### Data demo
+
+`php artisan db:seed --class=DemoSeeder` menyiapkan data minimum supaya alur checkout sampai
+pembayaran bisa diuji tanpa mengisi manual:
+
+| Yang dibuat | Isi |
+| --- | --- |
+| Akun Admin | `admin@nichibag.test` (Ecommerce) dan `scm@nichibag.test` (SCM), kata sandi `password`, email terverifikasi |
+| Alamat toko | `shop_settings` baris tunggal berisi kode lokasi RajaOngkir + alamat demo |
+| Katalog | 2 kategori, 2 produk jadi aktif, 3 varian berstok dengan baris `stock_movements` `stok_awal` |
+
+- Aman dijalankan berulang: baris yang sudah ada tidak ditimpa, jadi stok yang sudah berubah
+  karena penjualan tidak dikembalikan ke angka demo.
+- Kata sandi `password` hanya untuk demo lokal. Ganti sebelum aplikasi bisa diakses orang lain.
+- Alamat toko pada seeder adalah **data contoh**; alamat sebenarnya diisi lewat pengaturan
+  pengiriman.
+- Seeder sengaja **tidak** memanggil RajaOngkir, karena setiap panggilan memotong kuota.
+  Setelah alamat toko terisi, jalankan sinkronisasi layanan kurir satu kali (bagian 3 di bawah).
 
 ## Sebelum dipasang di produksi
 
