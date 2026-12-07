@@ -14,3 +14,7 @@ Schedule::command('orders:kedaluwarsa')->everyMinute()->withoutOverlapping();
 
 // FR-SYS-01 #2 (WAJIB): masa revisi 3 hari kalender (FR-CDSN-05 #8).
 Schedule::command('orders:revisi-kedaluwarsa')->everyMinute()->withoutOverlapping();
+
+// FR-SYS-01 #5: konfirmasi otomatis 3 hari kalender sejak paket terkirim
+// (FR-ORDR-04 #4). Tiap menit supaya pesanan selesai tepat setelah batasnya.
+Schedule::command('orders:selesai-otomatis')->everyMinute()->withoutOverlapping();
