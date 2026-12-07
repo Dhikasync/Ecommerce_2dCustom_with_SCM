@@ -49,10 +49,13 @@ Route::middleware(['auth', 'active', 'role:admin_ecommerce'])
     });
 
 // FR-CDSN-03: daftar sementara, unggah, dan hapus gambar editor.
+// Unggah terbuka untuk Guest, jadi dibatasi per IP; nama limiter dipisah agar
+// hitungannya tidak bercampur dengan route lain.
 Route::get('/desain/unggahan', [UnggahanController::class, 'daftar'])
     ->name('unggahan.index');
 
 Route::post('/desain/unggahan', [UnggahanController::class, 'simpan'])
+    ->middleware('throttle:10,1,unggahan-desain')
     ->name('unggahan.store');
 
 Route::delete('/desain/unggahan/{nama}', [UnggahanController::class, 'hapus'])

@@ -149,4 +149,12 @@ class EmailVerificationTest extends TestCase
 
         $this->assertNull($user->fresh()->email_verification_token);
     }
+
+    /** NFR-SEC-04: hash token tidak boleh ikut keluar saat model diserialisasi. */
+    public function test_token_verifikasi_tidak_ikut_terserialisasi(): void
+    {
+        $user = $this->unverifiedUser();
+
+        $this->assertArrayNotHasKey('email_verification_token', $user->toArray());
+    }
 }

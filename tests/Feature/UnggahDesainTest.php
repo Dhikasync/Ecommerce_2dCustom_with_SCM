@@ -198,6 +198,19 @@ class UnggahDesainTest extends TestCase
             ->assertJsonPath('errors.file.0', self::PESAN_KOSONG);
     }
 
+    /** NFR-SEC-05: endpoint unggah terbuka untuk Guest, jadi harus dibatasi. */
+    public function test_unggahan_dibatasi_sepuluh_kali_per_menit(): void
+    {
+        for ($i = 1; $i <= 10; $i++) {
+            $this->post('/desain/unggahan', [])->assertStatus(422);
+        }
+
+        $this->post('/desain/unggahan', [])
+            ->assertStatus(429)
+            ->assertJsonPath('message', 'Terlalu banyak permintaan, coba lagi beberapa saat lagi')
+            ->assertJsonStructure(['retry_after']);
+    }
+
     /**
      * JPEG minimal: SOI + APP0 + DQT + SOF0 (dimensi) + DHT + SOS. Cukup untuk
      * `getimagesize()`, tanpa GD.

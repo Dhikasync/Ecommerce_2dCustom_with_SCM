@@ -166,4 +166,24 @@ class ResetPasswordTest extends TestCase
 
         $this->assertAuthenticatedAs($user);
     }
+
+    /** NFR-SEC-02/NFR-LOC-01: tebakan token juga dibatasi, bukan hanya login. */
+    public function test_permintaan_reset_dibatasi_enam_kali_per_menit(): void
+    {
+        $payload = [
+            'token' => 'token-uji',
+            'email' => 'tidak-ada@example.test',
+            'password' => 'passwordBaru123',
+            'password_confirmation' => 'passwordBaru123',
+        ];
+
+        for ($i = 1; $i <= 6; $i++) {
+            $this->postJson('/reset-password', $payload)->assertStatus(422);
+        }
+
+        $this->postJson('/reset-password', $payload)
+            ->assertStatus(429)
+            ->assertJsonPath('message', 'Terlalu banyak permintaan, coba lagi beberapa saat lagi')
+            ->assertJsonStructure(['retry_after']);
+    }
 }
