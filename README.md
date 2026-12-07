@@ -24,7 +24,7 @@ Proyek ini adalah bagian dari tugas akhir dan dibangun bertahap mengikuti **SRS 
 | Rantai pasok (SCM) | FR-SCM | 🔄 berjalan: FR-SCM-01 #1 - `GET /admin/stok` menampilkan seluruh varian (termasuk varian dasar untuk produk custom) dengan Stok Fisik, Stok Reservasi, Stok Tersedia, batas minimum, dan status aman/menipis/habis yang dihitung dari Stok Tersedia. FR-SCM-01 #6 - Admin SCM mengisi stok awal varian baru lewat `POST /admin/stok/varian/{id}/awal`. #2/#3 (potong & lepas reservasi) berjalan otomatis lewat pembayaran/scheduler dan kini tercatat sebagai `penjualan`/`pembatalan` di kartu stok. #4 - stock opname lewat `POST /admin/stok/varian/{id}/opname`. #5 - kartu stok lewat `GET /admin/stok/varian/{id}/kartu`. #7 sudah tercakup daftar #1. FR-SCM-02 #1 - `PUT /admin/stok/varian/{id}/minimum` menyimpan reorder point dan status daftar langsung berubah. FR-SCM-02 #2/#3 - `App\Services\Scm\KabarStok` mengirim notifikasi in-app ke seluruh Admin SCM aktif saat status memburuk: `stok_menipis` berisi `Stok [produk/varian] menipis (sisa X)`, ditahan bila ada PO aktif (`dibuat`/`dikirim`/`diproses_distributor`), dan `stok_habis` (prioritas tinggi) yang selalu dikirim. Pemeriksaan berjalan di reservasi checkout, opname, dan saat batas minimum dinaikkan. FR-SCM-03 #1 - `POST /admin/purchase-order` membuat PO berstatus `dibuat` beserta item, quantity, harga beli, dan total biaya; stok serta pengeluaran belum berubah. FR-SCM-04 #2 - `GET/POST/PUT /admin/distributor` mengelola nama toko, nomor WhatsApp, daftar varian yang disuplai, dan riwayat PO per distributor. FR-SCM-04 #3 - `POST /admin/purchase-order/{id}/catatan` menambahkan hasil komunikasi ke histori PO dengan awalan waktu WIB, tanpa menghapus catatan lama. FR-SCM-04 #4 - `GET /admin/purchase-order/{id}` menampilkan status dan histori PO (item, jumlah aktual diterima, catatan, pembatalan) untuk disampaikan manual ke distributor. FR-SCM-03 #2 + FR-SCM-04 #1 - `GET /admin/purchase-order/{id}/whatsapp` menyusun ringkasan PO dan tautan `wa.me`; `POST /admin/purchase-order/{id}/kirim` mengubah status `dibuat` → `dikirim` setelah Admin mengonfirmasi. FR-SCM-03 #3 - `POST /admin/purchase-order/{id}/konfirmasi-distributor` mengubah `dikirim` → `diproses_distributor` dan menyimpan `estimasi_tanggal_kirim`. FR-SCM-03 #4/#5 - `POST /admin/purchase-order/{id}/barang-masuk` menambah Stok Fisik sesuai jumlah aktual yang diterima, mencatat `goods_receipts` beserta catatan selisih, menulis gerakan `restock` di kartu stok, lalu status PO menjadi `selesai`. FR-SCM-03 #6 - `POST /admin/purchase-order/{id}/batal` membatalkan PO dengan alasan wajib; PO yang sudah dikirim butuh penanda persetujuan distributor; stok dan biaya tidak disentuh. FR-SCM-05 #1-#3 - `GET /admin/laporan-keuangan` menghitung pemasukan pesanan Lunas, pengeluaran PO `selesai` dari jumlah aktual diterima, dan laba kotor per periode. FR-SCM-05 #4 - `GET /admin/laporan-stok` menghitung estimasi nilai persediaan dari Stok Fisik x harga beli terakhir PO `selesai`; varian tanpa riwayat beli tetap tampil dengan nilai 0. FR-SCM-05 #5 - `GET /admin/laporan-keuangan/ekspor` mengunduh periode yang sama sebagai PDF atau CSV. FR-SCM-05 #6 - laporan menampilkan koreksi negatif pada periode refund tanpa menghapus pemasukan asli (pemicunya persetujuan FR-ORDR-06). Belum ada: FR-SCM-02 #4 pengingat berkala |
 | Profil & alamat | FR-PROF | ✅ semua skenario FR-PROF-01: lihat/ubah profil, ganti email, ubah password, cari lokasi, kelola alamat + alamat utama. Reaksi sistem di Bab 4.2 juga berjalan: alamat yang dipakai pesanan berjalan (`status` selain `selesai`/`dibatalkan`) tidak boleh dihapus, dengan pesan "Alamat sedang dipakai pesanan berjalan, pilih alamat lain terlebih dahulu" |
 | Dashboard admin | FR-DASH | ⏳ ditunda sampai UI dimulai |
-| Proses otomatis berbasis waktu | FR-SYS-01 | 🔄 berjalan: #1 (pembayaran kedaluwarsa) lewat `php artisan orders:kedaluwarsa`, dijadwalkan tiap menit - pesanan yang lewat 24 jam dibatalkan dengan `alasan_pembatalan` tercatat, Stok Direservasi dilepas, pembayaran `belum_dibayar`/`gagal` menjadi `kedaluwarsa`, riwayat status ditulis, dan User diberi kabar email + in-app. #2 (masa revisi desain 3 hari kalender) lewat `php artisan orders:revisi-kedaluwarsa`, juga tiap menit — order `menunggu_revisi_desain` yang lewat batas dibatalkan dengan alasan "Masa revisi desain berakhir", desain jadi `kedaluwarsa`, reservasi dilepas tanpa menyentuh Stok Fisik, riwayat ditulis, dan User dikabari email + in-app. #7 (proses tidak diterapkan ganda) dijaga dengan membaca ulang status di bawah kunci. Belum ada: #3-#6 dan #8 (OPSIONAL) |
+| Proses otomatis berbasis waktu | FR-SYS-01 | 🔄 berjalan: #1 (pembayaran kedaluwarsa) lewat `php artisan orders:kedaluwarsa`, dijadwalkan tiap menit - pesanan yang lewat 24 jam dibatalkan dengan `alasan_pembatalan` tercatat, Stok Direservasi dilepas, pembayaran `belum_dibayar`/`gagal` menjadi `kedaluwarsa`, riwayat status ditulis, dan User diberi kabar email + in-app. #2 (masa revisi desain 3 hari kalender) lewat `php artisan orders:revisi-kedaluwarsa`, juga tiap menit — order `menunggu_revisi_desain` yang lewat batas dibatalkan dengan alasan "Masa revisi desain berakhir", desain jadi `kedaluwarsa`, reservasi dilepas tanpa menyentuh Stok Fisik, riwayat ditulis, dan User dikabari email + in-app. #5 (konfirmasi otomatis pesanan diterima) lewat `php artisan orders:selesai-otomatis`: order `dikirim` yang lewat 3 hari kalender sejak `dikirim_pada` menjadi `selesai`, `selesai_pada` diisi, riwayat ditulis dengan pelaku kosong, User dikabari email + in-app, dan pesanan langsung bisa diulas (FR-ORDR-05). #7 (proses tidak diterapkan ganda) dijaga dengan membaca ulang status di bawah kunci. Belum ada: #3, #4, #6, dan #8 (OPSIONAL) |
 
 Catatan jujur: login Admin sudah berjalan, tetapi **dashboard belum ada**; sementara Admin diarahkan ke halaman utama sesuai `FR-AUTH-01 #1`. Seluruh skenario dan reaksi sistem FR-PROF-01 (termasuk penolakan hapus alamat yang dipakai pesanan berjalan) sudah berjalan.
 
@@ -82,7 +82,8 @@ app/
 ├── Console/Commands/
 │   ├── SinkronLayananKurir.php          # isi layanan kurir dari RajaOngkir (FR-CKOT-04)
 │   ├── BatalkanPesananKedaluwarsa.php   # sapu pesanan lewat batas bayar (FR-SYS-01 #1)
-│   └── BatalkanMasaRevisi.php            # sapu pesanan lewat batas revisi (FR-SYS-01 #2)
+│   ├── BatalkanMasaRevisi.php            # sapu pesanan lewat batas revisi (FR-SYS-01 #2)
+│   └── SelesaikanPesananOtomatis.php      # selesaikan pesanan terkirim 3 hari (FR-SYS-01 #5)
 ├── Rules/NomorTelepon.php               # format nomor telepon +62 (dipakai auth + profil)
 ├── Support/
 │   ├── BatasPermintaan.php              # balasan 429 Bahasa Indonesia (NFR-LOC-01)
@@ -126,7 +127,7 @@ routes/notifikasi-pembayaran.php         # webhook gateway, di luar grup `web` (
 routes/pesanan.php                       # pesanan User (FR-ORDR-01/02/04/05), produksi + pengiriman Admin (FR-ORDR-03/04), permohonan pembatalan Admin (FR-ORDR-06)
 routes/notifikasi.php                    # daftar notifikasi in-app, jumlah belum dibaca, tanda baca
 routes/scm.php                           # stok, PO, distributor, laporan Admin SCM (FR-SCM-01 #1/#4/#5/#6, FR-SCM-02 #1-#3, FR-SCM-03 #1-#6, FR-SCM-04 #1-#4, FR-SCM-05 #1-#5)
-routes/console.php                       # jadwal `orders:kedaluwarsa` + `orders:revisi-kedaluwarsa` tiap menit (FR-SYS-01 #1/#2)
+routes/console.php                       # jadwal `orders:kedaluwarsa`, `orders:revisi-kedaluwarsa`, `orders:selesai-otomatis` tiap menit (FR-SYS-01 #1/#2/#5)
 routes/web.php                           # halaman utama
 lang/id/validation.php                   # seluruh pesan validasi Bahasa Indonesia + pesan yang ditetapkan dokumen
 resources/views/laporan/keuangan-pdf.blade.php  # template PDF laporan keuangan (FR-SCM-05 #5)
@@ -223,6 +224,23 @@ disentuh), satu baris riwayat status dengan `diubah_oleh` kosong, dan notifikasi
 email + in-app. Pesanan yang sudah Lunas dan pesanan custom yang masih
 Menunggu Validasi tidak ikut tersapu.
 
+### Konfirmasi otomatis pesanan diterima (FR-SYS-01 #5)
+
+Pesanan **Dikirim** yang lewat tiga hari kalender sejak `dikirim_pada` dan belum
+dikonfirmasi User diselesaikan oleh perintah terjadwal yang berjalan tiap menit.
+
+```bash
+php artisan orders:selesai-otomatis
+# 2 pesanan diselesaikan otomatis setelah 3 hari kalender.
+```
+
+Efek satu pesanan: status menjadi `selesai`, `selesai_pada` diisi waktu proses,
+satu baris riwayat `dikirim → selesai` dengan `diubah_oleh` kosong (pelakunya
+Sistem) dan catatan `FR-SYS-01 #5`, lalu notifikasi email + in-app yang sama
+dengan tombol "Pesanan Diterima". Setelah itu pesanan langsung memenuhi syarat
+ulasan (FR-ORDR-05). Pesanan yang belum tiga hari, yang sudah `selesai`, dan yang
+dibatalkan tidak ikut tersapu.
+
 Di Windows, `php.ini` sering tidak punya CA bundle sehingga panggilan nyata gagal dengan
 `cURL error 60: SSL certificate ... unable to get local issuer certificate`. Perbaikannya
 di luar repo:
@@ -244,7 +262,7 @@ php artisan test
 
 Pengujian berjalan di basis data terpisah `nichibag_test` (diatur di `phpunit.xml`), memakai PostgreSQL — bukan SQLite — supaya constraint dan tipe kolom yang dipakai produksi ikut teruji.
 
-Status terakhir: **833 test lulus, 3550 assertion** (dijalankan lokal dan otomatis di CI).
+Status terakhir: **837 test lulus, 3573 assertion** (dijalankan lokal dan otomatis di CI).
 
 Setiap push dan pull request ke `main` menjalankan `.github/workflows/tests.yml` di GitHub Actions: PHP 8.5, PostgreSQL 18, pemeriksaan format Laravel Pint, lalu seluruh test. Pekerjaan dianggap selesai hanya kalau badge CI hijau.
 
@@ -535,6 +553,7 @@ SRS dan User Story tidak mengatur hal-hal berikut; nilainya dipilih saat impleme
 - **`Cache-Control: no-store` pada tiga respons checkout**: bukan aturan dokumen. Respons memuat alamat lengkap dan nomor telepon, jadi tidak boleh tinggal di cache browser atau proksi bersama.
 - **Reservasi yang kedaluwarsa kini dirilis otomatis (FR-SYS-01 #1)**: `orders.kadaluwarsa_pada` sebelumnya hanya ditulis tanpa ada yang menegakkan, sehingga `stok_direservasi` menggantung dan hanya bisa dikembalikan lewat Admin. Sekarang `php artisan orders:kedaluwarsa` (dijadwalkan tiap menit) membatalkan pesanan dengan `alasan_pembatalan` tercatat, melepas reservasi, menandai `payments` yang masih `belum_dibayar` atau `gagal` menjadi `kedaluwarsa`, menulis riwayat status, dan mengirim kabar. Pesanan `menunggu_validasi` tidak ikut tersapu karena batasnya adalah masa revisi desain; itu ditangani command terpisah (FR-SYS-01 #2).
 - **Masa revisi punya penegak sendiri (FR-SYS-01 #2 + FR-CDSN-05 #8)**: `php artisan orders:revisi-kedaluwarsa` (dijadwalkan tiap menit) mencari order `menunggu_revisi_desain` yang `designs.batas_revisi_pada`-nya sudah lewat, membatalkannya dengan `alasan_pembatalan = "Masa revisi desain berakhir"`, menandai desain `kedaluwarsa`, melepas `stok_direservasi` tanpa menyentuh Stok Fisik, menulis riwayat dengan catatan `FR-SYS-01 #2`, lalu mengirim notifikasi + email. Order yang sudah dikirim ulang ke `menunggu_validasi` dilewati, dan menjalankan command dua kali tidak mengirim kabar dua kali.
+- **Tiga hari kalender dihitung 72 jam dari `dikirim_pada` (FR-SYS-01 #5)**: dokumen membedakan "hari kalender" (#5) dari "hari kerja" (#4), jadi yang dimaksud adalah rentang tiga hari penuh tanpa melewati akhir pekan — bukan tiga hari kerja. Pembandingnya `dikirim_pada <= now()->subDays(3)`; pesanan yang baru terkirim 2 hari 23 jam belum disentuh. Konfirmasi manual User tetap menang: bila tombol "Pesanan Diterima" ditekan lebih dulu, status sudah `selesai` sehingga scheduler melewatinya tanpa riwayat atau kabar kedua (FR-SYS-01 #7). Riwayat dari scheduler memakai `diubah_oleh` kosong karena pelakunya bukan User, dan pesan yang dikirim sama dengan konfirmasi manual supaya User tidak menerima dua kalimat berbeda untuk keadaan yang sama.
 - **Rute contoh sinkronisasi ditentukan `--tujuan`, bukan asal = tujuan**: `service` hanya keluar per rute, dan rute dalam satu kecamatan hanya memberi `CTC`/`JTR*`, bukan `REG`/`YES`. Tanpa `--tujuan` perintah tetap berjalan (perilaku lama) tetapi memberi peringatan, supaya alasan hasilnya tidak mewakili layanan antar kota terlihat langsung, bukan baru ketahuan setelah tabel terisi.
 - **`filter=lowest` tidak dikirim ke RajaOngkir**: parameter itu sudah dicoba pada rute nyata dan diabaikan — tujuh layanan tetap dikembalikan. Membiarkannya di kode membuat pembaca mengira daftar tarif sudah disaring, padahal penyaringan yang benar dilakukan dengan `firstWhere('layanan', ...)` di `biayaOngkir()`. Yang disimpan tetap apa adanya dari API, sesuai `FR-CKOT-04 #2/#3`.
 - **Daftar kurir dan layanan berasal dari RajaOngkir, bukan daftar tulisan tangan (FR-CKOT-04 #2)**: `FR-CKOT-04 #2` menyatakan layanan kurir yang didukung datang dari API Kurir, dan `FR-CKOT-04 #2/#3` melarang membangun komponen tarif sendiri. Karena RajaOngkir tidak punya endpoint "daftar layanan" — `service` seperti `REG`/`YES`/`OKE` hanya keluar dari `POST /calculate/domestic-cost` untuk satu rute tertentu — daftar diisi perintah `php artisan rajaongkir:sinkron-layanan`, bukan seeder. Yang tetap statis hanya **kode** kurir (17 kode dari dokumentasi RajaOngkir) karena itu memang kontrak, bukan hasil panggilan. Dokumen tetap tidak punya skenario menambah layanan dari aplikasi, jadi tidak ada route tambah; baris baru lahir `is_aktif = false` dan `is_aktif` baris lama tidak disentuh supaya sinkronisasi ulang tidak menghidupkan layanan yang sudah dimatikan Admin.
