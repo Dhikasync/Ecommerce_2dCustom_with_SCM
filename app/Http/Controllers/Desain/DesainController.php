@@ -304,6 +304,8 @@ class DesainController extends Controller
                 // FR-CDSN-05 #4/#5: desain kembali ke antrean dengan versi baru.
                 $perubahan['status'] = 'menunggu_validasi';
                 $perubahan['versi'] = $desain->versi + 1;
+                $perubahan['diajukan_pada'] = now();
+                $perubahan['pengingat_terlambat_pada'] = null;
 
                 $orderId = OrderItem::orderIdUntukDesain($desain->id);
 

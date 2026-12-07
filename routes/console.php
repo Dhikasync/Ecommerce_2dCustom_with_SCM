@@ -18,3 +18,12 @@ Schedule::command('orders:revisi-kedaluwarsa')->everyMinute()->withoutOverlappin
 // FR-SYS-01 #5: konfirmasi otomatis 3 hari kalender sejak paket terkirim
 // (FR-ORDR-04 #4). Tiap menit supaya pesanan selesai tepat setelah batasnya.
 Schedule::command('orders:selesai-otomatis')->everyMinute()->withoutOverlapping();
+
+// FR-SYS-01 #3: pengingat masa revisi desain tersisa satu hari kalender.
+Schedule::command('desain:pengingat-revisi')->everyMinute()->withoutOverlapping();
+
+// FR-SYS-01 #4 + FR-CDSN-05 #10: validasi desain lewat dua hari kerja.
+Schedule::command('desain:validasi-terlambat')->everyMinute()->withoutOverlapping();
+
+// FR-SYS-01 #6 + FR-SCM-02 #4: pengingat stok menipis berulang tiap 24 jam.
+Schedule::command('stok:pengingat-menipis')->everyMinute()->withoutOverlapping();

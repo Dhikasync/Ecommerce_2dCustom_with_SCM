@@ -13,6 +13,7 @@ use App\Models\Produk\Category;
 use App\Models\Produk\Product;
 use App\Models\Template;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -153,6 +154,27 @@ class ValidasiDesainTest extends TestCase
     {
         // Dipisah dari test di atas: `actingAs` bertahan sampai test selesai.
         $this->getJson('/admin/validasi-desain')->assertUnauthorized();
+    }
+
+    /** FR-CDSN-05 #10 + FR-SYS-01 #4: penanda dihitung, bukan status baru. */
+    public function test_daftar_validasi_menandai_desain_terlambat_divalidasi(): void
+    {
+        // Rabu, 9 Desember 2026: Jumat 4 Desember sudah lewat 2 hari kerja.
+        $this->travelTo(Carbon::parse('2026-12-09 10:00'));
+
+        $template = $this->template($this->produkCustom());
+        $terlambat = $this->desain($this->user(), $template, [
+            'diajukan_pada' => Carbon::parse('2026-12-04 09:00'),
+        ]);
+        $baru = $this->desain($this->user(), $template, [
+            'diajukan_pada' => Carbon::parse('2026-12-08 09:00'),
+        ]);
+
+        $this->actingAs($this->adminEcommerce())
+            ->getJson('/admin/validasi-desain')
+            ->assertOk()
+            ->assertJsonFragment(['id' => $terlambat->id, 'terlambat_divalidasi' => true])
+            ->assertJsonFragment(['id' => $baru->id, 'terlambat_divalidasi' => false]);
     }
 
     // ---------- FR-CDSN-05 #5: detail dan riwayat ----------

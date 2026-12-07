@@ -76,7 +76,8 @@ class KabarStok
         }
     }
 
-    private function adaPoAktif(Variant $varian): bool
+    /** FR-SYS-01 #6: pengingat berulang memakai aturan PO aktif yang sama. */
+    public function adaPoAktif(Variant $varian): bool
     {
         return PurchaseOrderItem::query()
             ->where('variant_id', $varian->id)
@@ -84,7 +85,8 @@ class KabarStok
             ->exists();
     }
 
-    private function label(Variant $varian): string
+    /** Label produk/varian dipakai notifikasi awal dan pengingat berulang. */
+    public function label(Variant $varian): string
     {
         $bagian = array_filter([$varian->ukuran, $varian->warna, $varian->ketebalan]);
         $nama = $varian->product?->nama ?? $varian->sku;

@@ -6,6 +6,8 @@ use App\Models\Order;
 use App\Services\Pembayaran\KabarPembayaran;
 use App\Services\Pembayaran\SinkronPembayaran;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * FR-SYS-01 #1/#7, FR-PAYM-01 #4, FR-PAYM-02 #3: penegakan batas bayar 24 jam.
@@ -31,19 +33,27 @@ class BatalkanPesananKedaluwarsa extends Command
             ->orderBy('id')
             ->chunkById(100, function ($daftar) use ($sinkron, $kabar, &$jumlah) {
                 foreach ($daftar as $pesanan) {
-                    if (! $sinkron->kedaluwarsakan(
-                        $pesanan,
-                        'Batas pembayaran 24 jam terlewat',
-                        'Batas pembayaran 24 jam terlewat (FR-SYS-01 #1)',
-                    )) {
-                        continue;
+                    // FR-SYS-01 #8: satu pesanan gagal tidak menghentikan sapuan.
+                    try {
+                        if (! $sinkron->kedaluwarsakan(
+                            $pesanan,
+                            'Batas pembayaran 24 jam terlewat',
+                            'Batas pembayaran 24 jam terlewat (FR-SYS-01 #1)',
+                        )) {
+                            continue;
+                        }
+
+                        $jumlah++;
+
+                        // Kabar dikirim setelah transaksi commit, dan hanya untuk
+                        // pesanan yang benar-benar berubah pada giliran ini.
+                        $kabar->kirim($pesanan->refresh(), 'kedaluwarsa');
+                    } catch (Throwable $e) {
+                        Log::error('Gagal membatalkan pesanan kedaluwarsa', [
+                            'order_id' => $pesanan->id,
+                            'error' => $e->getMessage(),
+                        ]);
                     }
-
-                    $jumlah++;
-
-                    // Kabar dikirim setelah transaksi commit, dan hanya untuk
-                    // pesanan yang benar-benar berubah pada giliran ini.
-                    $kabar->kirim($pesanan->refresh(), 'kedaluwarsa');
                 }
             });
 

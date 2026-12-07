@@ -7,6 +7,8 @@ use App\Models\OrderStatusHistory;
 use App\Services\Pesanan\KabarStatusPesanan;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * FR-SYS-01 #5 + FR-ORDR-04 #4: pesanan "Dikirim" yang lewat 3 hari kalender
@@ -30,19 +32,27 @@ class SelesaikanPesananOtomatis extends Command
             ->orderBy('id')
             ->chunkById(100, function ($daftar) use ($kabar, &$jumlah) {
                 foreach ($daftar as $pesanan) {
-                    if (! $this->selesaikan($pesanan)) {
-                        continue;
+                    // FR-SYS-01 #8: kegagalan satu pesanan dicatat dan dilewati.
+                    try {
+                        if (! $this->selesaikan($pesanan)) {
+                            continue;
+                        }
+
+                        $jumlah++;
+
+                        // Kabar dikirim setelah transaksi commit, dan hanya untuk
+                        // pesanan yang benar-benar berubah pada giliran ini.
+                        $kabar->kirim(
+                            $pesanan->refresh(),
+                            'Pesanan selesai',
+                            'Pesanan '.$pesanan->nomor_pesanan.' telah selesai. Terima kasih sudah berbelanja.',
+                        );
+                    } catch (Throwable $e) {
+                        Log::error('Gagal menyelesaikan pesanan otomatis', [
+                            'order_id' => $pesanan->id,
+                            'error' => $e->getMessage(),
+                        ]);
                     }
-
-                    $jumlah++;
-
-                    // Kabar dikirim setelah transaksi commit, dan hanya untuk
-                    // pesanan yang benar-benar berubah pada giliran ini.
-                    $kabar->kirim(
-                        $pesanan->refresh(),
-                        'Pesanan selesai',
-                        'Pesanan '.$pesanan->nomor_pesanan.' telah selesai. Terima kasih sudah berbelanja.',
-                    );
                 }
             });
 

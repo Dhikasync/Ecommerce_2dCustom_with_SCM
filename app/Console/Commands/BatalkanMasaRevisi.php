@@ -11,6 +11,7 @@ use App\Models\Produk\Variant;
 use App\Models\StockMovement;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
 
@@ -35,8 +36,17 @@ class BatalkanMasaRevisi extends Command
             ->orderBy('id')
             ->chunkById(100, function ($daftar) use (&$jumlah) {
                 foreach ($daftar as $pesanan) {
-                    if ($this->batalkan($pesanan)) {
-                        $jumlah++;
+                    // FR-SYS-01 #8: kegagalan satu pesanan dicatat, pesanan lain
+                    // tetap diproses dan siklus berikutnya mencoba lagi.
+                    try {
+                        if ($this->batalkan($pesanan)) {
+                            $jumlah++;
+                        }
+                    } catch (Throwable $e) {
+                        Log::error('Gagal membatalkan pesanan masa revisi desain', [
+                            'order_id' => $pesanan->id,
+                            'error' => $e->getMessage(),
+                        ]);
                     }
                 }
             });

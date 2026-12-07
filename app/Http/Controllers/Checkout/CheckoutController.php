@@ -285,7 +285,11 @@ class CheckoutController extends Controller
             $this->kabarStok->periksa($satuVarian->refresh(), $statusSebelum);
 
             if ($satu->design_id !== null) {
-                Design::whereKey($satu->design_id)->update(['status' => 'menunggu_validasi']);
+                Design::whereKey($satu->design_id)->update([
+                    'status' => 'menunggu_validasi',
+                    'diajukan_pada' => now(),
+                    'pengingat_terlambat_pada' => null,
+                ]);
             }
         }
 
