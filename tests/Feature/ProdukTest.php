@@ -471,6 +471,31 @@ class ProdukTest extends TestCase
         Storage::disk('public')->assertMissing($gambar);
     }
 
+    public function test_menghapus_produk_menghapus_berkas_template_dari_disk(): void
+    {
+        // FR-PROD-01 #5 + FR-CDSN-01: baris template ikut ter-cascade, jadi
+        // berkasnya juga harus dilepas supaya tidak menumpuk tanpa pemilik.
+        Storage::fake('public');
+
+        $produk = Product::create($this->dataProduk(['tipe' => 'custom', 'sla_hari' => 7]));
+        $berkas = 'template/tas.png';
+        Storage::disk('public')->put($berkas, 'isi');
+        $produk->templates()->create([
+            'nama' => 'Template Tas',
+            'file' => $berkas,
+            'lebar_kanvas' => 800,
+            'tinggi_kanvas' => 600,
+            'is_aktif' => true,
+        ]);
+
+        $this->actingAs($this->adminEcommerce())
+            ->deleteJson('/admin/produk/'.$produk->id)
+            ->assertOk();
+
+        $this->assertDatabaseMissing('templates', ['product_id' => $produk->id]);
+        Storage::disk('public')->assertMissing($berkas);
+    }
+
     public function test_produk_dengan_pesanan_aktif_tidak_bisa_dihapus(): void
     {
         $produk = Product::create($this->dataProduk());

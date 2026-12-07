@@ -4,10 +4,15 @@ namespace App\Models;
 
 use App\Models\Auth\User;
 use App\Models\Produk\Variant;
+use App\Support\UnggahanDesain;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Storage;
 
 class Design extends Model
 {
+    /** FR-CDSN-03/#4: berkas editor dan preview tinggal di disk `public`. */
+    private const DISK = 'public';
+
     protected $fillable = [
         'user_id',
         'template_id',
@@ -55,5 +60,25 @@ class Design extends Model
     public function orderItems()
     {
         return $this->hasMany(OrderItem::class);
+    }
+
+    /**
+     * FR-CDSN-03 + FR-CDSN-04 #3: baris desain bisa hilang lewat cascade
+     * (mis. User dihapus), tanpa controller yang sempat membersihkan berkas.
+     * Preview dan gambar elemen dilepas di sini supaya disk tidak menyimpan
+     * berkas tanpa pemilik.
+     */
+    protected static function booted(): void
+    {
+        static::deleting(function (Design $desain) {
+            $disk = Storage::disk(self::DISK);
+
+            if ($desain->preview_gambar !== null) {
+                $disk->delete($desain->preview_gambar);
+            }
+
+            $disk->deleteDirectory(UnggahanDesain::folderDesain($desain->id));
+            $disk->deleteDirectory(UnggahanDesain::folderPreview($desain->id));
+        });
     }
 }
