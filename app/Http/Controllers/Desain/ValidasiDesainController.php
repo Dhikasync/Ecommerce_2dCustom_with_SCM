@@ -16,7 +16,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * FR-CDSN-05 #2/#3/#5, UC-18: antrean validasi desain untuk Admin Ecommerce.
- * #2/#3/#7 sudah menyentuh pesanan; #10 menunggu FR-SYS-01 #4 (OPSIONAL).
+ * #2/#3/#7 sudah menyentuh pesanan; #10 kini ditandai di daftar lewat
+ * `terlambat_divalidasi` (FR-SYS-01 #4).
  */
 class ValidasiDesainController extends Controller
 {
@@ -34,13 +35,16 @@ class ValidasiDesainController extends Controller
     /** FR-CDSN-05 #3: batas revisi 3 hari kalender per putaran. */
     private const HARI_REVISI = 3;
 
+    /** FR-CDSN-05 #10: "lebih dari 2 hari kerja" (Senin-Jumat, tanpa libur nasional). */
+    private const BATAS_HARI_KERJA = 2;
+
     /** FR-CDSN-05 #1: antrean validasi, yang paling lama menunggu di atas. */
     public function daftar(): JsonResponse
     {
         $data = Design::query()
             ->where('status', self::STATUS_ANTREAN)
             ->with(['user:id,name', 'template:id,nama'])
-            ->orderBy('updated_at')
+            ->orderByRaw('coalesce(diajukan_pada, updated_at)')
             ->orderBy('id')
             ->get()
             ->map(fn (Design $desain) => $this->ringkas($desain));
@@ -150,6 +154,7 @@ class ValidasiDesainController extends Controller
                 'status' => 'perlu_revisi',
                 'catatan_revisi' => $catatan,
                 'batas_revisi_pada' => now()->addDays(self::HARI_REVISI),
+                'pengingat_revisi_pada' => null,
             ]);
 
             $this->catatRiwayat($desain, 'perlu_revisi', $catatan, $request->user()->id);
@@ -202,7 +207,9 @@ class ValidasiDesainController extends Controller
             'versi' => $desain->versi,
             'catatan_revisi' => $desain->catatan_revisi,
             'batas_revisi_pada' => $desain->batas_revisi_pada?->toIso8601String(),
-            'diajukan_pada' => $desain->updated_at?->toIso8601String(),
+            'diajukan_pada' => ($desain->diajukan_pada ?? $desain->updated_at)?->toIso8601String(),
+            // FR-CDSN-05 #10 + FR-SYS-01 #4: penanda, bukan status Lampiran A.
+            'terlambat_divalidasi' => $this->terlambatDivalidasi($desain),
             'preview_gambar' => $desain->preview_gambar === null
                 ? null
                 : GambarPublik::url($desain->preview_gambar),
@@ -235,6 +242,19 @@ class ValidasiDesainController extends Controller
         }
 
         return $ringkas;
+    }
+
+    /**
+     * FR-CDSN-05 #10: dihitung dari `diajukan_pada`, bukan `updated_at`, supaya
+     * penulisan penanda pengingat tidak menghapus status terlambatnya.
+     */
+    private function terlambatDivalidasi(Design $desain): bool
+    {
+        if ($desain->status !== self::STATUS_ANTREAN || $desain->diajukan_pada === null) {
+            return false;
+        }
+
+        return now()->gt($desain->diajukan_pada->copy()->addWeekdays(self::BATAS_HARI_KERJA));
     }
 
     /**

@@ -23,12 +23,18 @@ class Design extends Model
         'catatan_revisi',
         'versi',
         'batas_revisi_pada',
+        'diajukan_pada',
+        'pengingat_revisi_pada',
+        'pengingat_terlambat_pada',
     ];
 
     protected $casts = [
         'data_desain' => 'array',
         'versi' => 'integer',
         'batas_revisi_pada' => 'datetime',
+        'diajukan_pada' => 'datetime',
+        'pengingat_revisi_pada' => 'datetime',
+        'pengingat_terlambat_pada' => 'datetime',
     ];
 
     public function user()

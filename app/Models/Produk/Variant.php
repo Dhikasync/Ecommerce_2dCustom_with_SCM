@@ -25,6 +25,7 @@ class Variant extends Model
         'stok_fisik',
         'stok_direservasi',
         'stok_minimum',
+        'pengingat_stok_pada',
     ];
 
     protected $casts = [
@@ -34,6 +35,7 @@ class Variant extends Model
         'stok_fisik' => 'integer',
         'stok_direservasi' => 'integer',
         'stok_minimum' => 'integer',
+        'pengingat_stok_pada' => 'datetime',
     ];
 
     /** FR-SCM-01: Tersedia selalu dihitung, tidak pernah disimpan. */
