@@ -311,16 +311,155 @@ Token verifikasi email disimpan sebagai hash SHA-256, bukan token asli, sehingga
 
 ## Sebelum dipasang di produksi
 
-Nilai di `.env.example` disetel untuk pengembangan lokal. Saat memasang di server, ubah minimal:
+`.env.example` disetel untuk pengembangan lokal. Di server, tiga hal yang paling sering
+terlewat adalah **URL notifikasi Midtrans**, **kunci RajaOngkir**, dan **cron scheduler** —
+tanpa ketiganya aplikasi tetap menyala, tetapi pembayaran tidak pernah lunas, ongkir
+gagal dihitung, dan pesanan tidak pernah kedaluwarsa.
 
-- `APP_ENV=production` dan `APP_DEBUG=false` — pesan error tidak boleh tampil ke pengunjung.
-- `APP_URL=https://...` — dipakai sebagai pembanding host tujuan redirect setelah login.
-- `SESSION_SECURE_COOKIE=true` — cookie sesi hanya dikirim lewat HTTPS.
-- `SESSION_ENCRYPT=true` — isi cookie sesi dienkripsi.
-- `SESSION_DRIVER` selain `array`, dan `QUEUE_CONNECTION` yang benar-benar punya worker kalau nanti memakai queue.
-- `RAJAONGKIR_API_KEY` dan `RAJAONGKIR_BASE_URL` — kunci hanya dipakai di server (tidak pernah dikirim ke browser), dan base URL ditulis tanpa garis miring di akhir.
+### 1. Nilai `.env`
 
-Mail memakai `MAIL_MAILER=log` di `.env.example`, jadi tautan verifikasi dan reset hanya masuk ke `storage/logs/laravel.log` selama pengembangan.
+| Kunci | Nilai produksi | Alasan |
+| --- | --- | --- |
+| `APP_ENV` / `APP_DEBUG` | `production` / `false` | Pesan error dan stack trace tidak boleh tampil ke pengunjung |
+| `APP_KEY` | hasil `php artisan key:generate` | Sesi dan data terenkripsi memakai kunci ini; jangan dibagi ke repo |
+| `APP_URL` | `https://domain-anda` | Dipakai membandingkan host redirect setelah login dan menyusun tautan absolut di email (verifikasi, reset, pengingat revisi) |
+| `DB_CONNECTION` dkk. | `pgsql` + host/port/database/user/password | Basis data produksi terpisah dari `nichibag_test` |
+| `SESSION_DRIVER` | `database` | Sesi tidak hilang saat proses PHP restart |
+| `SESSION_SECURE_COOKIE` | `true` | Cookie sesi hanya dikirim lewat HTTPS |
+| `SESSION_ENCRYPT` | `true` | Isi cookie sesi dienkripsi |
+| `CACHE_STORE` | `database` (atau redis) | Cache lokasi 24 jam dan kunci `withoutOverlapping()` butuh store bersama, bukan `array` |
+| `MAIL_MAILER` | `smtp` + host/port/user/password, `MAIL_FROM_ADDRESS` domain sendiri | Dengan `log`, tautan verifikasi dan notifikasi hanya masuk ke `storage/logs/laravel.log` |
+| `LOG_LEVEL` | `warning` atau `info` | `debug` membanjiri disk dan bisa memuat data pribadi |
+
+`QUEUE_CONNECTION` boleh tetap `database`: saat ini **tidak ada Job** yang diantrekan —
+semua email dikirim langsung dengan `Mail::to()->send()`. Jadi worker belum wajib
+(lihat poin 5).
+
+### 2. Midtrans (SI-01, FR-PAYM-01)
+
+1. Isi `MIDTRANS_MERCHANT_ID`, `MIDTRANS_SERVER_KEY`, `MIDTRANS_CLIENT_KEY`, dan setel
+   `MIDTRANS_IS_PRODUCTION=true` setelah memakai kunci produksi. Server key hanya hidup
+   di server; client key dipakai Snap di browser.
+2. Di dashboard Midtrans, buka **Settings → Configuration** dan isi **Payment Notification
+   URL** dengan `https://domain-anda/pembayaran/notifikasi`. Alamat ini yang dipanggil
+   Midtrans, bukan browser: route-nya sengaja dipasang di luar middleware `web`
+   (`routes/notifikasi-pembayaran.php`), sehingga tidak ada sesi dan tidak ada CSRF —
+   keasliannya dibuktikan `signature_key`.
+3. Isi juga **Snap redirect/finish URL** ke halaman yang menampilkan hasil pembayaran.
+   Aplikasi ini backend-only; `POST /pesanan/{nomor}/pembayaran` mengembalikan
+   `snap_token` dan `redirect_url` yang dibuka frontend.
+4. Uji dari dashboard (**Send test notification**) atau dengan transaksi sandbox, lalu
+   pastikan baris `payments` menjadi `lunas` dan pesanan berpindah dari
+   `menunggu_pembayaran` ke `diproses`. Endpoint ini tidak boleh dilindungi basic auth
+   atau firewall yang memblokir Midtrans.
+5. Kalau `signature_key` tidak cocok, server menjawab `403` dan tidak ada status yang
+   berubah — itu tanda server key salah, bukan bug aplikasi.
+
+Notifikasi yang datang berulang aman: status dibaca ulang di bawah kunci sebelum diubah,
+jadi `lunas` tidak diproses dua kali.
+
+### 3. RajaOngkir (FR-PROF-01 #4, FR-CKOT-01 #3)
+
+- `RAJAONGKIR_API_KEY` **hanya** di `.env` server. Kunci tidak pernah dikirim ke browser;
+  pencarian lokasi dan hitung ongkir selalu lewat backend.
+- `RAJAONGKIR_BASE_URL` ditulis tanpa garis miring di akhir
+  (`https://rajaongkir.komerce.id/api/v1`); client menormalkan kalau tetap ada.
+- Setelah deploy, isi daftar layanan kurir sekali:
+
+  ```bash
+  php artisan rajaongkir:sinkron-layanan --kurir=jne,pos,tiki --tujuan=17601
+  ```
+
+  Tanpa baris di `courier_services`, halaman checkout tidak menampilkan kurir dan
+  `POST /checkout/ongkir` menjawab `422`.
+- Kuota dihitung per panggilan HTTP, jadi jangan menjalankan sinkronisasi berulang tanpa
+  alasan.
+
+### 4. Cron scheduler (FR-SYS-01)
+
+Semua proses berbasis waktu didefinisikan di `routes/console.php`, jadi cukup **satu**
+baris cron yang memanggil Laravel tiap menit:
+
+```cron
+* * * * * cd /path/ke/aplikasi && php artisan schedule:run >> /dev/null 2>&1
+```
+
+Di Windows Server, buat Task Scheduler dengan aksi yang sama (`php artisan schedule:run`,
+setiap 1 menit). Jangan menjalankan `php artisan schedule:work` di server bersama cron —
+keduanya akan menjalankan tugas yang sama.
+
+Enam command yang ikut berjalan:
+
+| Command | Aturan |
+| --- | --- |
+| `orders:kedaluwarsa` | FR-SYS-01 #1 — batas bayar 24 jam |
+| `orders:revisi-kedaluwarsa` | FR-SYS-01 #2 — masa revisi desain 3 hari |
+| `orders:selesai-otomatis` | FR-SYS-01 #5 — konfirmasi otomatis 3 hari kalender |
+| `desain:pengingat-revisi` | FR-SYS-01 #3 — sisa ≤ 1 hari kalender |
+| `desain:validasi-terlambat` | FR-SYS-01 #4 — lebih dari 2 hari kerja |
+| `stok:pengingat-menipis` | FR-SYS-01 #6 — pengingat berulang tiap 24 jam |
+
+Semua memakai `withoutOverlapping()`, yang butuh cache bersama. Bila aplikasi dijalankan
+di lebih dari satu server, `CACHE_STORE` harus `database`/`redis` yang sama — kalau tidak,
+kunci overlap tidak berlaku dan pengingat bisa dobel.
+
+Zona waktu ditulis tetap `Asia/Jakarta` di `config/app.php` (NFR-LOC-01), sehingga
+perhitungan "24 jam", "3 hari kalender", dan "2 hari kerja" tidak bergantung zona waktu
+server. Pastikan jam server memakai NTP; jam yang meleset membuat scheduler terlalu cepat
+atau terlambat.
+
+Cek sekali setelah deploy:
+
+```bash
+php artisan schedule:list     # keenam command muncul, Next Due tiap menit
+php artisan orders:kedaluwarsa   # boleh dijalankan manual; hasilnya idempoten
+```
+
+### 5. Worker queue (belum diperlukan)
+
+Aplikasi belum memakai Job/`ShouldQueue`; email verifikasi, reset password, perubahan
+status, dan pengingat dikirim langsung di proses web. Artinya `php artisan queue:work`
+tidak perlu dijalankan dan `QUEUE_CONNECTION=database` tidak menumpuk apa pun. Kalau nanti
+email dipindah ke antrean, jalankan worker lewat Supervisor:
+
+```ini
+[program:nichibag-worker]
+command=php /path/ke/aplikasi/artisan queue:work --sleep=3 --tries=3 --max-time=3600
+autostart=true
+autorestart=true
+```
+
+Tabel `jobs` dan `failed_jobs` sudah tersedia dari migrasi bawaan, jadi tidak perlu migrasi
+baru.
+
+### 6. Urutan perintah deploy
+
+```bash
+composer install --no-dev --optimize-autoloader
+php artisan migrate --force        # tanpa konfirmasi interaktif
+php artisan storage:link           # /storage untuk foto produk, template, preview desain
+php artisan config:cache           # setelah .env final
+php artisan view:cache
+```
+
+- **Jangan** `php artisan route:cache` atau `php artisan optimize` selama route `/` masih
+  berupa closure — route cache menolak closure dan perintahnya gagal. Setelah route itu
+  diganti controller, keduanya boleh dipakai.
+- Setiap kali `.env` berubah, jalankan `php artisan config:clear` lalu `config:cache` lagi;
+  selama config ter-cache, perubahan `.env` tidak terbaca.
+- Folder `storage/` dan `bootstrap/cache/` harus dapat ditulis proses PHP.
+- Bila TLS diputus di reverse proxy (Nginx/Caddy/Cloudflare), teruskan header
+  `X-Forwarded-Proto` dan percayai proxy itu lewat
+  `$middleware->trustProxies(at: [...])` di `bootstrap/app.php` (sekarang belum disetel).
+  Tanpa itu Laravel mengira permintaan masih `http`, sehingga `route()` menghasilkan tautan
+  `http://` dan cookie `Secure` tidak terkirim — gejalanya "login berhasil tetapi kembali ke
+  halaman login".
+- Health check tersedia di `GET /up` (tanpa login) untuk pemantauan uptime; jangan pakai
+  halaman lain sebagai probe.
+- Migrasi membuat tabel; **akun Admin tidak dibuat aplikasi** — akun Admin Ecommerce dan
+  Admin SCM disiapkan di luar aplikasi saat setup, sesuai aturan proyek.
+- Untuk pemeliharaan singkat, pakai `php artisan down` sebelum migrasi dan `php artisan up`
+  sesudahnya; jangan biarkan halaman error terbuka ke publik.
 
 ## Endpoint yang tersedia
 
