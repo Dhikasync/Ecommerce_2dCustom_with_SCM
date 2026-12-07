@@ -20,6 +20,13 @@ class AlamatController extends Controller
 {
     private const PESAN_TIDAK_DITEMUKAN = 'Alamat tidak ditemukan';
 
+    /**
+     * FR-PROF-01 Bab 4.2 (srs.md:510): pesanan berjalan tidak boleh kehilangan
+     * alamat pengiriman. Dokumen tidak menetapkan kalimatnya, jadi dipakai
+     * pilihan "meminta User memilih alamat lain terlebih dahulu".
+     */
+    private const PESAN_DIPAKAI_PESANAN = 'Alamat sedang dipakai pesanan berjalan, pilih alamat lain terlebih dahulu';
+
     /** Pesan persis FR-PROF-01 #11, dipakai saat kode lokasi tidak dikenal. */
     private const PESAN_LOKASI_TIDAK_DIKENAL = 'Lokasi tidak ditemukan, coba kata kunci lain';
 
@@ -90,6 +97,12 @@ class AlamatController extends Controller
 
         if (! $alamat) {
             return $this->tidakDitemukan();
+        }
+
+        // Lampiran A hanya menyebut `selesai` dan `dibatalkan` sebagai status
+        // akhir, jadi semua status lain masih berjalan dan memakai alamat ini.
+        if ($alamat->orders()->whereNotIn('status', ['selesai', 'dibatalkan'])->exists()) {
+            return response()->json(['message' => self::PESAN_DIPAKAI_PESANAN], 422);
         }
 
         $jumlah = $user->addresses()->count();

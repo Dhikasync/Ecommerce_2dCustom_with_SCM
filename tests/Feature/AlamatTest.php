@@ -395,6 +395,74 @@ class AlamatTest extends TestCase
         $this->assertDatabaseMissing('addresses', ['id' => $kedua->getKey()]);
     }
 
+    /**
+     * FR-PROF-01 Bab 4.2 (srs.md:510): alamat yang dipakai pesanan berjalan tidak
+     * boleh hilang. Lampiran A hanya menyebut `selesai` dan `dibatalkan` sebagai
+     * status akhir, jadi ketujuh status lain dianggap berjalan.
+     */
+    public function test_alamat_dipakai_pesanan_berjalan_tidak_boleh_dihapus(): void
+    {
+        $user = $this->pengguna();
+
+        Address::create($this->payload() + ['user_id' => $user->getKey(), 'is_utama' => true]);
+        $dipakai = Address::create($this->payload(['nama_penerima' => 'Siti Aminah']) + ['user_id' => $user->getKey()]);
+
+        foreach ([
+            'menunggu_validasi',
+            'menunggu_revisi_desain',
+            'menunggu_pembayaran',
+            'diproses',
+            'sedang_dicetak',
+            'siap_kirim',
+            'dikirim',
+        ] as $status) {
+            $this->pesanan($dipakai, $status, 'INV-BERJALAN-'.$status);
+
+            $this->actingAs($user)
+                ->deleteJson("/profil/alamat/{$dipakai->getKey()}")
+                ->assertStatus(422)
+                ->assertJson(['message' => 'Alamat sedang dipakai pesanan berjalan, pilih alamat lain terlebih dahulu']);
+
+            $this->assertDatabaseHas('addresses', ['id' => $dipakai->getKey()]);
+        }
+    }
+
+    public function test_alamat_hanya_dipakai_pesanan_selesai_atau_dibatalkan_boleh_dihapus(): void
+    {
+        $user = $this->pengguna();
+
+        Address::create($this->payload() + ['user_id' => $user->getKey(), 'is_utama' => true]);
+        $dipakai = Address::create($this->payload(['nama_penerima' => 'Siti Aminah']) + ['user_id' => $user->getKey()]);
+
+        $this->pesanan($dipakai, 'selesai', 'INV-SELESAI-1');
+        $this->pesanan($dipakai, 'dibatalkan', 'INV-BATAL-1');
+
+        $this->actingAs($user)
+            ->deleteJson("/profil/alamat/{$dipakai->getKey()}")
+            ->assertOk()
+            ->assertJson(['message' => 'Alamat berhasil dihapus']);
+
+        $this->assertDatabaseMissing('addresses', ['id' => $dipakai->getKey()]);
+    }
+
+    private function pesanan(Address $alamat, string $status, string $nomor): Order
+    {
+        return Order::create([
+            'user_id' => $alamat->user_id,
+            'address_id' => $alamat->getKey(),
+            'nomor_pesanan' => $nomor,
+            'status' => $status,
+            'subtotal_barang' => 150000,
+            'ongkir' => 0,
+            'diskon_voucher' => 0,
+            'total' => 150000,
+            'nama_penerima' => $alamat->nama_penerima,
+            'no_hp' => $alamat->no_hp,
+            'alamat_pengiriman' => $alamat->alamat_lengkap,
+            'label_lokasi' => $alamat->label_lokasi,
+        ]);
+    }
+
     public function test_alamat_terakhir_tidak_boleh_dihapus(): void
     {
         $user = $this->pengguna();
