@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuditLog;
 use App\Models\Auth\User;
 use App\Models\Produk\Category;
 use App\Models\Produk\Product;
@@ -129,6 +130,43 @@ class OpnameStokTest extends TestCase
         $this->assertSame(0, $gerakan->jumlah_masuk);
         $this->assertSame(0, $gerakan->jumlah_keluar);
         $this->assertSame(5, $gerakan->stok_fisik_setelah);
+    }
+
+    /** NFR-SEC-07: penyesuaian stok termasuk aksi sensitif yang harus berjejak. */
+    public function test_opname_mencatat_jejak_audit_pelaku_dan_perubahan(): void
+    {
+        $varian = $this->varian(10, 2);
+        $admin = $this->adminScm();
+
+        $this->actingAs($admin)
+            ->postJson('/admin/stok/varian/'.$varian->id.'/opname', [
+                'stok_fisik' => 7,
+                'alasan' => 'Tiga tas rusak saat pengecekan',
+            ])
+            ->assertOk();
+
+        $jejak = AuditLog::sole();
+        $this->assertSame($admin->id, $jejak->user_id);
+        $this->assertSame('penyesuaian_stok', $jejak->aksi);
+        $this->assertSame('variants', $jejak->entitas);
+        $this->assertSame($varian->id, $jejak->entitas_id);
+        $this->assertSame(['stok_fisik' => 10, 'stok_direservasi' => 2], $jejak->data_lama);
+        $this->assertSame(['stok_fisik' => 7, 'stok_direservasi' => 2], $jejak->data_baru);
+        $this->assertNotNull($jejak->created_at);
+    }
+
+    /** Opname yang ditolak validasi tidak boleh meninggalkan jejak setengah jadi. */
+    public function test_opname_gagal_tidak_meninggalkan_jejak_audit(): void
+    {
+        $varian = $this->varian(10);
+
+        $this->actingAs($this->adminScm())
+            ->postJson('/admin/stok/varian/'.$varian->id.'/opname', [
+                'stok_fisik' => 4,
+            ])
+            ->assertStatus(422);
+
+        $this->assertSame(0, AuditLog::count());
     }
 
     public function test_opname_butuh_alasan_dan_angka_tidak_negatif(): void
