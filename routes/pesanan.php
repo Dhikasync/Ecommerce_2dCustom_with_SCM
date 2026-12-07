@@ -5,6 +5,7 @@ use App\Http\Controllers\Pesanan\PembatalanController;
 use App\Http\Controllers\Pesanan\PermohonanPembatalanController;
 use App\Http\Controllers\Pesanan\PesananController;
 use App\Http\Controllers\Pesanan\ProduksiController;
+use App\Http\Controllers\Pesanan\UlasanController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -31,6 +32,14 @@ Route::middleware(['auth', 'active'])->group(function () {
     // FR-ORDR-02 #2: permohonan pembatalan setelah Lunas.
     Route::post('/pesanan/{nomor}/permohonan-pembatalan', [PembatalanController::class, 'ajukan'])
         ->name('pesanan.permohonan-pembatalan');
+
+    // FR-ORDR-05 #1-#3: ulasan untuk pesanan Selesai, sekali per item, boleh diedit.
+    Route::post('/pesanan/{nomor}/ulasan', [UlasanController::class, 'simpan'])
+        ->name('pesanan.ulasan.store');
+
+    Route::put('/pesanan/{nomor}/ulasan/{id}', [UlasanController::class, 'ubah'])
+        ->whereNumber('id')
+        ->name('pesanan.ulasan.update');
 });
 
 // FR-ORDR-03 #1/#2/#5/#6/#7 + FR-ORDR-04 #1/#2: aksi Admin Ecommerce.

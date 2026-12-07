@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Produk\Category;
 use App\Models\Produk\Product;
 use App\Models\Produk\Variant;
+use App\Models\Review;
 use App\Support\GambarPublik;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -94,6 +95,10 @@ class KatalogController extends Controller
         $produk = $id === false ? null : Product::query()
             ->where('is_aktif', true)
             ->with(['category', 'images', 'variants' => fn ($query) => $query->orderBy('id')])
+            // FR-ORDR-05 #1: ulasan tampil di detail produk beserta nama User.
+            ->withCount('reviews')
+            ->withAvg('reviews', 'rating')
+            ->with(['reviews' => fn ($query) => $query->with('user:id,name')->latest('id')])
             ->find($id);
 
         if ($produk === null) {
@@ -217,6 +222,25 @@ class KatalogController extends Controller
                 'nama' => $produk->category?->nama,
             ],
             'harga_mulai' => $produk->variants->min('harga') ?? $produk->harga_dasar,
+            // FR-ORDR-05 #1: pembeli lain melihat nilai ulasan sebelum membeli.
+            'rating' => $produk->reviews_avg_rating === null
+                ? null
+                : (float) $produk->reviews_avg_rating,
+            'jumlah_ulasan' => $produk->reviews_count,
+            'ulasan' => $produk->reviews
+                ->map(fn (Review $ulasan) => [
+                    'id' => $ulasan->id,
+                    'rating' => $ulasan->rating,
+                    'komentar' => $ulasan->komentar,
+                    'is_edited' => (bool) $ulasan->is_edited,
+                    'user' => $ulasan->user === null ? null : [
+                        'id' => $ulasan->user->id,
+                        'name' => $ulasan->user->name,
+                    ],
+                    'dibuat_pada' => $ulasan->created_at?->toIso8601String(),
+                ])
+                ->values()
+                ->all(),
             'galeri' => $this->galeri($produk),
             'varian' => $produk->variants
                 ->map(fn (Variant $varian) => $this->varian($varian))

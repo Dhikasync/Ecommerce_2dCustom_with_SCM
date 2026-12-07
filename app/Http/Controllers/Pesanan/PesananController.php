@@ -64,7 +64,7 @@ class PesananController extends Controller
             ->where('nomor_pesanan', $nomor)
             // NFR-SEC-03: nomor pesanan User lain dijawab seperti nomor asing.
             ->where('user_id', $request->user()->id)
-            ->with(['orderItems.design', 'latestPayment', 'courier', 'statusHistories.changedBy'])
+            ->with(['orderItems.design', 'orderItems.review', 'latestPayment', 'courier', 'statusHistories.changedBy'])
             ->first();
 
         if (! $pesanan) {
