@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuditLog;
 use App\Models\Auth\User;
 use App\Models\Notification;
 use App\Models\Order;
@@ -292,6 +293,38 @@ class VarianTest extends TestCase
             ->assertJsonPath('data.moq', 5);
 
         $this->assertDatabaseHas('variants', ['id' => $varian->id, 'moq' => 5, 'harga' => 175000]);
+    }
+
+    /** NFR-SEC-07: harga varian adalah harga yang dibayar User. */
+    public function test_perubahan_harga_varian_mencatat_jejak_audit(): void
+    {
+        $produk = $this->produk();
+        $varian = $this->varian($produk);
+        $admin = $this->adminEcommerce();
+
+        $this->actingAs($admin)
+            ->putJson('/admin/produk/'.$produk->id.'/varian/'.$varian->id, $this->dataVarian(['harga' => 175000]))
+            ->assertOk();
+
+        $jejak = AuditLog::sole();
+        $this->assertSame($admin->id, $jejak->user_id);
+        $this->assertSame('perubahan_harga', $jejak->aksi);
+        $this->assertSame('variants', $jejak->entitas);
+        $this->assertSame($varian->id, $jejak->entitas_id);
+        $this->assertSame(['harga' => 150000], $jejak->data_lama);
+        $this->assertSame(['harga' => 175000], $jejak->data_baru);
+    }
+
+    public function test_ubah_varian_tanpa_mengubah_harga_tidak_membuat_jejak(): void
+    {
+        $produk = $this->produk();
+        $varian = $this->varian($produk);
+
+        $this->actingAs($this->adminEcommerce())
+            ->putJson('/admin/produk/'.$produk->id.'/varian/'.$varian->id, $this->dataVarian(['moq' => 4]))
+            ->assertOk();
+
+        $this->assertSame(0, AuditLog::count());
     }
 
     public function test_ubah_varian_tidak_mengubah_stok(): void

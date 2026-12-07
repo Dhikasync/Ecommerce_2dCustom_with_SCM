@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Produk;
 use App\Http\Controllers\Controller;
 use App\Models\OrderItem;
 use App\Models\Produk\Product;
+use App\Services\Audit\JejakAudit;
 use App\Support\GambarPublik;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -26,6 +27,8 @@ class ProductController extends Controller
     private const PESAN_PESANAN_AKTIF = 'Produk masih memiliki pesanan aktif dan tidak dapat dihapus';
 
     private const PESAN_STOK_MASIH_ADA = 'Produk masih memiliki stok pada salah satu varian, kosongkan stok terlebih dahulu';
+
+    public function __construct(private readonly JejakAudit $jejakAudit) {}
 
     /** Status selain ini berarti pesanan masih berjalan (FR-PROD-01 #5). */
     private const STATUS_PESANAN_SELESAI = ['selesai', 'dibatalkan'];
@@ -79,9 +82,24 @@ class ProductController extends Controller
         $data = $this->validasi($request, $produk);
         $berkas = $request->file('gambar', []);
 
-        DB::transaction(function () use ($produk, $data, $berkas) {
+        DB::transaction(function () use ($produk, $data, $berkas, $request) {
+            $hargaLama = $produk->harga_dasar;
+
             $produk->update($data);
             $this->simpanGambar($produk, $berkas);
+
+            // NFR-SEC-07: hanya perubahan harga yang berjejak, bukan setiap
+            // penyimpanan ulang data produk.
+            if ($produk->harga_dasar !== $hargaLama) {
+                $this->jejakAudit->catat(
+                    $request->user()->id,
+                    'perubahan_harga',
+                    'products',
+                    $produk->id,
+                    ['harga_dasar' => $hargaLama],
+                    ['harga_dasar' => $produk->harga_dasar],
+                );
+            }
         });
 
         return response()->json([
