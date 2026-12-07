@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Checkout;
 
 use App\Exceptions\Checkout\KeranjangBerubah;
 use App\Exceptions\Checkout\OngkirTidakTersedia;
+use App\Exceptions\Checkout\VoucherTidakValid;
 use App\Exceptions\Profil\RajaOngkirException;
 use App\Http\Controllers\Controller;
 use App\Models\CartItem;
@@ -15,6 +16,8 @@ use App\Models\OrderStatusHistory;
 use App\Models\Produk\Variant;
 use App\Models\Profil\Address;
 use App\Models\ShopSetting;
+use App\Models\Voucher;
+use App\Services\Checkout\VoucherDiskon;
 use App\Services\Profil\RajaOngkir;
 use App\Services\Scm\KabarStok;
 use App\Support\GambarPublik;
@@ -55,6 +58,7 @@ class CheckoutController extends Controller
     public function __construct(
         private readonly RajaOngkir $rajaOngkir,
         private readonly KabarStok $kabarStok,
+        private readonly VoucherDiskon $voucherDiskon,
     ) {}
 
     /**
@@ -114,6 +118,48 @@ class CheckoutController extends Controller
     }
 
     /**
+     * FR-CKOT-02 #1-#3/#5, UC-29: tombol "Pakai" memvalidasi kode dan menampilkan
+     * rincian potongan tanpa mengubah keranjang atau membentuk pesanan.
+     */
+    public function voucher(Request $request): JsonResponse
+    {
+        $item = $this->itemTerpilih($request);
+
+        if ($item instanceof JsonResponse) {
+            return $item;
+        }
+
+        $data = $request->validate([
+            'kode_voucher' => ['required', 'string', 'max:50'],
+        ], [
+            'kode_voucher.required' => VoucherDiskon::PESAN_TIDAK_VALID,
+            'kode_voucher.string' => VoucherDiskon::PESAN_TIDAK_VALID,
+            'kode_voucher.max' => VoucherDiskon::PESAN_TIDAK_VALID,
+        ]);
+
+        $subtotal = $this->subtotal($item);
+        $hasil = $this->voucherDiskon->nilai($data['kode_voucher'], $subtotal, $request->user());
+
+        if (! $hasil['berhasil']) {
+            return response()->json(['message' => $hasil['pesan']], 422);
+        }
+
+        /** @var Voucher $voucher */
+        $voucher = $hasil['voucher'];
+
+        return response()->json(['data' => [
+            'kode' => $voucher->kode,
+            'jenis_potongan' => $voucher->jenis_potongan,
+            'nilai_potongan' => $voucher->nilai_potongan,
+            'batas_maksimal_potongan' => $voucher->batas_maksimal_potongan,
+            'minimal_belanja' => $voucher->minimal_belanja,
+            'subtotal_barang' => $subtotal,
+            'diskon_voucher' => $hasil['diskon'],
+            'total_belanja' => $subtotal - $hasil['diskon'],
+        ]])->header('Cache-Control', self::CACHE_CONTROL);
+    }
+
+    /**
      * Skenario #1, #4, #5, #7: pesanan dibentuk beserta reservasi stok. Ongkir
      * dihitung ulang di server, bukan diambil dari body permintaan.
      */
@@ -126,6 +172,13 @@ class CheckoutController extends Controller
         }
 
         $item = $pilihan['item'];
+
+        $request->validate([
+            'kode_voucher' => ['sometimes', 'nullable', 'string', 'max:50'],
+        ], [
+            'kode_voucher.string' => VoucherDiskon::PESAN_TIDAK_VALID,
+            'kode_voucher.max' => VoucherDiskon::PESAN_TIDAK_VALID,
+        ]);
 
         $bermasalah = $this->itemBermasalah($item);
 
@@ -145,6 +198,8 @@ class CheckoutController extends Controller
             ));
         } catch (KeranjangBerubah $e) {
             return $this->keranjangBerubah($e->items);
+        } catch (VoucherTidakValid $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
         }
 
         return response()->json(['data' => $this->ringkasPesanan($pesanan)], 201)
@@ -181,16 +236,21 @@ class CheckoutController extends Controller
         $custom = $this->bagian($item) === 'custom';
         $subtotal = $this->subtotal($item);
 
+        // FR-CKOT-02 #1: divalidasi ulang di bawah kunci, karena kuota dan
+        // syarat voucher bisa berubah antara tombol "Pakai" dan "Buat Pesanan".
+        [$voucher, $diskon] = $this->voucherTerpakai($request, $subtotal);
+
         $pesanan = Order::create([
             'user_id' => $request->user()->id,
             'address_id' => $alamat->id,
             'courier_id' => $kurir->id,
+            'voucher_id' => $voucher?->id,
             'nomor_pesanan' => 'INV-'.strtoupper((string) Str::ulid()),
             'status' => $custom ? 'menunggu_validasi' : 'menunggu_pembayaran',
             'subtotal_barang' => $subtotal,
             'ongkir' => $ongkir,
-            'diskon_voucher' => 0,
-            'total' => $subtotal + $ongkir,
+            'diskon_voucher' => $diskon,
+            'total' => $subtotal + $ongkir - $diskon,
             // Skenario #2: alamat disalin, karena alamat boleh dihapus (FR-PROF-01 #6).
             'nama_penerima' => $alamat->nama_penerima,
             'no_hp' => $alamat->no_hp,
@@ -533,6 +593,28 @@ class CheckoutController extends Controller
                 ->values()
                 ->all(),
         ];
+    }
+
+    /**
+     * @return array{0: ?Voucher, 1: int}
+     *
+     * @throws VoucherTidakValid
+     */
+    private function voucherTerpakai(Request $request, int $subtotal): array
+    {
+        $kode = $request->input('kode_voucher');
+
+        if (! is_string($kode) || trim($kode) === '') {
+            return [null, 0];
+        }
+
+        $hasil = $this->voucherDiskon->nilai($kode, $subtotal, $request->user(), kunci: true);
+
+        if (! $hasil['berhasil']) {
+            throw new VoucherTidakValid((string) $hasil['pesan']);
+        }
+
+        return [$hasil['voucher'], $hasil['diskon']];
     }
 
     private function namaVarian(Variant $varian): ?string

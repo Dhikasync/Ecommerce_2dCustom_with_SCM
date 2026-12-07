@@ -9,7 +9,8 @@ use Illuminate\Console\Command;
 
 /**
  * FR-SYS-01 #1/#7, FR-PAYM-01 #4, FR-PAYM-02 #3: penegakan batas bayar 24 jam.
- * Voucher dilewati sesuai fallback FR-CKOT-02/03 (user-story.md:60).
+ * Pemakaian voucher otomatis kembali bersama pembatalan karena `PemakaianVoucher`
+ * tidak menghitung pesanan batal sebelum Lunas (FR-CKOT-02 #4).
  */
 class BatalkanPesananKedaluwarsa extends Command
 {

@@ -80,6 +80,13 @@ class RingkasanPesanan
                     'versi' => $item->design->versi,
                     'preview' => GambarPublik::url($item->design->preview_gambar),
                 ],
+                // FR-ORDR-05 #3: id ulasan membuka mode edit, bukan form baru.
+                'ulasan' => $item->review === null ? null : [
+                    'id' => $item->review->id,
+                    'rating' => $item->review->rating,
+                    'komentar' => $item->review->komentar,
+                    'is_edited' => (bool) $item->review->is_edited,
+                ],
             ])->all(),
             // Salinan alamat saat checkout: tetap terbaca walau alamat dihapus
             // (FR-CKOT-01 #2).
