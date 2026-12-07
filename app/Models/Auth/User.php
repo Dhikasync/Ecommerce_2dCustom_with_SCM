@@ -42,6 +42,7 @@ class User extends Authenticatable implements MustVerifyEmail
         'password',
         'remember_token',
         'pending_email_token',
+        'email_verification_token',
     ];
 
     protected $casts = [

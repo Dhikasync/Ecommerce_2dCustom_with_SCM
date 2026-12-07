@@ -43,5 +43,5 @@ Route::get('/reset-password/{token}', [AuthController::class, 'showReset'])
     ->name('password.reset');
 
 Route::post('/reset-password', [AuthController::class, 'resetPassword'])
-    ->middleware('guest')
+    ->middleware(['guest', 'throttle:6,1'])
     ->name('password.store');
