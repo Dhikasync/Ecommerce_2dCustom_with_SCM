@@ -309,6 +309,49 @@ Token verifikasi email disimpan sebagai hash SHA-256, bukan token asli, sehingga
 - Tanpa AWB sungguhan dari kurir, aplikasi menampilkan pesan fallback `"Status pengiriman belum tersedia, silakan coba lagi"`. Itu hasil yang jujur untuk simulasi, bukan kegagalan fitur dan bukan alasan untuk mengarang status.
 - Untuk kurir tanpa dukungan AWB, detail menampilkan `"tracking tidak tersedia untuk kurir ini"` beserta homepage resmi terverifikasi; `sentral` sengaja bernilai `null` karena situsnya tidak dapat diverifikasi.
 
+## Lingkungan pengembangan (Windows)
+
+Sebelum aplikasi bisa memanggil layanan HTTPS mana pun (Midtrans, RajaOngkir), PHP harus
+tahu daftar otoritas sertifikat yang dipercaya. Di Windows, dua setelan `php.ini` ini sering
+kosong secara bawaan:
+
+```ini
+curl.cainfo = "D:\php\extras\ssl\cacert.pem"
+openssl.cafile = "D:\php\extras\ssl\cacert.pem"
+```
+
+- `curl.cainfo` dipakai `Illuminate\Support\Facades\Http` (Guzzle/cURL) — jalur semua
+  panggilan Midtrans dan RajaOngkir.
+- `openssl.cafile` dipakai pembungkus stream PHP, termasuk `file_get_contents()` dan
+  pengiriman email lewat SMTP.
+
+Gejala kalau keduanya kosong, dan pesannya menyesatkan karena **tidak menyebut sertifikat**:
+
+| Tempat | Yang terlihat |
+| --- | --- |
+| `POST /pesanan/{nomor}/pembayaran` | gagal membuat transaksi Midtrans |
+| `GET /lokasi`, `POST /checkout/ongkir` | `422` "Ongkir belum dapat dihitung, silakan coba lagi" |
+| Log | `cURL error 60: SSL certificate ... unable to get local issuer certificate` |
+
+Cara memperbaiki:
+
+1. Unduh `cacert.pem` terbaru dari `https://curl.se/ca/cacert.pem`, taruh di folder yang
+   tetap (contoh `D:\php\extras\ssl\cacert.pem`).
+2. Isi dua baris di atas pada `php.ini` yang benar-benar dipakai — cek dengan
+   `php --ini` pada baris **Loaded Configuration File**.
+3. Pastikan terbaca: `php -i` harus menampilkan path itu pada `curl.cainfo` dan
+   `openssl.cafile`.
+4. Hentikan lalu jalankan ulang `php artisan serve` / `schedule:work`; proses yang sudah
+   berjalan memakai setelan lama.
+
+Yang **tidak** boleh dilakukan: mematikan verifikasi TLS (`verify => false`, `CURLOPT_SSL_VERIFYPEER`)
+atau memakai CA bundle lama. Bundle bawaan Laragon bisa tertinggal bertahun-tahun; sertifikat
+yang kedaluwarsa menghasilkan gejala yang sama. `php.ini` adalah berkas mesin, bukan berkas
+proyek — jangan pernah dimasukkan ke repo.
+
+Bukti bahwa perbaikan berhasil bukan dari `php -i`, melainkan dari aplikasi: hitung ongkir
+mengembalikan tarif (bukan `422`) dan halaman pembayaran menghasilkan `snap_token`.
+
 ## Sebelum dipasang di produksi
 
 `.env.example` disetel untuk pengembangan lokal. Di server, tiga hal yang paling sering
