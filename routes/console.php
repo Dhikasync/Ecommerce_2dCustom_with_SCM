@@ -27,3 +27,9 @@ Schedule::command('desain:validasi-terlambat')->everyMinute()->withoutOverlappin
 
 // FR-SYS-01 #6 + FR-SCM-02 #4: pengingat stok menipis berulang tiap 24 jam.
 Schedule::command('stok:pengingat-menipis')->everyMinute()->withoutOverlapping();
+
+// NFR-AVL-01 (OPSIONAL) + NFR-SAF-05: cadangan harian database dan berkas
+// penting, retensi minimal 7 hari. Dini hari dipilih supaya `pg_dump` tidak
+// berebut dengan pemakaian toko; `withoutOverlapping` menjaga dua proses
+// `pg_dump` tidak menulis berkas yang sama saat cadangan kemarin belum selesai.
+Schedule::command('backup:harian')->dailyAt('01:00')->withoutOverlapping();
