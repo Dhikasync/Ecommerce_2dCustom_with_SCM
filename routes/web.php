@@ -1,9 +1,6 @@
 <?php
 
+use App\Http\Controllers\HomeController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return response()->json([
-        'message' => 'Halaman utama Nichibag',
-    ]);
-})->name('home');
+Route::get('/', HomeController::class)->name('home');
