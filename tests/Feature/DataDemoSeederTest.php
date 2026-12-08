@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Auth\User;
+use App\Models\Courier;
 use App\Models\Produk\Category;
 use App\Models\Produk\Product;
 use App\Models\Produk\Variant;
@@ -77,6 +78,40 @@ class DataDemoSeederTest extends TestCase
         $this->assertSame(3, Variant::count());
         $this->assertSame(3, StockMovement::count());
         $this->assertSame(1, ShopSetting::count());
+    }
+
+    /**
+     * FR-CKOT-04 #2/#4: baris kurir lahir Nonaktif dari sinkronisasi, dan
+     * Admin yang memilih mana yang dijual. Untuk demo, pilihan itu ikut
+     * seeder supaya checkout bisa diuji tanpa klik manual.
+     */
+    public function test_seeder_mengaktifkan_layanan_kurir_yang_dipilih(): void
+    {
+        Courier::create(['kode' => 'jne', 'nama' => 'JNE', 'layanan' => 'REG', 'is_aktif' => false]);
+        Courier::create(['kode' => 'jne', 'nama' => 'JNE', 'layanan' => 'YES', 'is_aktif' => false]);
+        Courier::create(['kode' => 'pos', 'nama' => 'POS', 'layanan' => 'Pos Reguler', 'is_aktif' => false]);
+        Courier::create(['kode' => 'tiki', 'nama' => 'TIKI', 'layanan' => 'REG', 'is_aktif' => false]);
+
+        $this->seed(DemoSeeder::class);
+
+        $this->assertTrue(Courier::where('kode', 'jne')->where('layanan', 'REG')->sole()->is_aktif);
+        $this->assertTrue(Courier::where('kode', 'jne')->where('layanan', 'YES')->sole()->is_aktif);
+        $this->assertTrue(Courier::where('kode', 'pos')->where('layanan', 'Pos Reguler')->sole()->is_aktif);
+        $this->assertFalse(
+            Courier::where('kode', 'tiki')->sole()->is_aktif,
+            'seeder hanya mengaktifkan layanan yang dipilih, bukan semua yang tersinkron',
+        );
+    }
+
+    /** Sinkronisasi belum jalan bukan alasan seeder gagal. */
+    public function test_seeder_tetap_jalan_saat_belum_ada_layanan_kurir(): void
+    {
+        $this->assertSame(0, Courier::count());
+
+        $this->seed(DemoSeeder::class);
+
+        $this->assertSame(0, Courier::count());
+        $this->assertSame(2, Product::count());
     }
 
     public function test_akun_admin_demo_bisa_login(): void

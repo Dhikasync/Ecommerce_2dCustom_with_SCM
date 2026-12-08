@@ -293,7 +293,7 @@ php artisan test
 
 Pengujian berjalan di basis data terpisah `nichibag_test` (diatur di `phpunit.xml`), memakai PostgreSQL — bukan SQLite — supaya constraint dan tipe kolom yang dipakai produksi ikut teruji.
 
-Status terakhir: **860 test lulus, 3707 assertion** (dijalankan lokal dan otomatis di CI).
+Status terakhir: **862 test lulus, 3714 assertion** (dijalankan lokal dan otomatis di CI).
 
 Setiap push dan pull request ke `main` menjalankan `.github/workflows/tests.yml` di GitHub Actions: PHP 8.5, PostgreSQL 18, pemeriksaan format Laravel Pint, lalu seluruh test. Pekerjaan dianggap selesai hanya kalau badge CI hijau.
 
@@ -362,6 +362,7 @@ pembayaran bisa diuji tanpa mengisi manual:
 | Akun Admin | `admin@nichibag.test` (Ecommerce) dan `scm@nichibag.test` (SCM), kata sandi `password`, email terverifikasi |
 | Alamat toko | `shop_settings` baris tunggal berisi kode lokasi RajaOngkir + alamat demo |
 | Katalog | 2 kategori, 2 produk jadi aktif, 3 varian berstok dengan baris `stock_movements` `stok_awal` |
+| Layanan kurir | `jne REG`, `jne YES`, dan `pos Pos Reguler` diaktifkan **bila barisnya sudah ada** |
 
 - Aman dijalankan berulang: baris yang sudah ada tidak ditimpa, jadi stok yang sudah berubah
   karena penjualan tidak dikembalikan ke angka demo.
@@ -369,7 +370,9 @@ pembayaran bisa diuji tanpa mengisi manual:
 - Alamat toko pada seeder adalah **data contoh**; alamat sebenarnya diisi lewat pengaturan
   pengiriman.
 - Seeder sengaja **tidak** memanggil RajaOngkir, karena setiap panggilan memotong kuota.
-  Setelah alamat toko terisi, jalankan sinkronisasi layanan kurir satu kali (bagian 3 di bawah).
+  Setelah alamat toko terisi, jalankan sinkronisasi layanan kurir satu kali (bagian 3 di bawah),
+  lalu jalankan seeder lagi: layanan yang dipilih (`jne REG`, `jne YES`, `pos Pos Reguler`)
+  akan aktif. Baris yang tidak dipilih tetap Nonaktif, sesuai FR-CKOT-04 #4.
 
 ## Sebelum dipasang di produksi
 

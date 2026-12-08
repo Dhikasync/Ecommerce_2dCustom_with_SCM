@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\Auth\User;
+use App\Models\Courier;
 use App\Models\Produk\Category;
 use App\Models\Produk\Product;
 use App\Models\Produk\Variant;
@@ -27,6 +28,19 @@ class DemoSeeder extends Seeder
     private const KODE_LOKASI_TOKO = '17473';
 
     private const LABEL_LOKASI_TOKO = 'GROGOL, GROGOL PETAMBURAN, JAKARTA BARAT, DKI JAKARTA, 11450';
+
+    /**
+     * Layanan yang dijual pada data demo. Barisnya berasal dari
+     * `rajaongkir:sinkron-layanan`; seeder hanya mengaktifkan yang sudah ada,
+     * karena sinkronisasi butuh kuota RajaOngkir dan tidak boleh jalan diam-diam.
+     *
+     * @var list<array{kode: string, layanan: string}>
+     */
+    private const KURIR_DEMO = [
+        ['kode' => 'jne', 'layanan' => 'REG'],
+        ['kode' => 'jne', 'layanan' => 'YES'],
+        ['kode' => 'pos', 'layanan' => 'Pos Reguler'],
+    ];
 
     public function run(): void
     {
@@ -101,8 +115,21 @@ class DemoSeeder extends Seeder
             'stok_minimum' => 8,
         ]);
 
+        $this->aktifkanKurir();
+
         $this->command?->info('Data demo siap. Login Admin: admin@nichibag.test / scm@nichibag.test (kata sandi "password").');
         $this->command?->warn('Ubah kata sandi itu sebelum aplikasi diakses orang lain; alamat toko dapat diganti lewat pengaturan pengiriman.');
+    }
+
+    /** Hanya baris yang sudah tersinkron yang bisa diaktifkan; tanpa itu tidak ada yang berubah. */
+    private function aktifkanKurir(): void
+    {
+        foreach (self::KURIR_DEMO as $pilihan) {
+            Courier::query()
+                ->where('kode', $pilihan['kode'])
+                ->where('layanan', $pilihan['layanan'])
+                ->update(['is_aktif' => true]);
+        }
     }
 
     /** NFR tidak mengatur kata sandi; dipakai "password" supaya demo bisa langsung dibuka. */
