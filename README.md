@@ -46,6 +46,7 @@ Tanpa Breeze/Fortify/Jetstream — autentikasi ditulis manual.
 app/
 ├── Http/
 │   ├── Controllers/
+│   │   ├── HomeController.php           # halaman utama (dulu closure, kini bisa route:cache)
 │   │   ├── Auth/
 │   │   │   └── AuthController.php       # registrasi, verifikasi, login, reset password, logout
 │   │   └── Profil/
@@ -93,6 +94,7 @@ app/
 │   ├── BatasPermintaan.php              # balasan 429 Bahasa Indonesia (NFR-LOC-01)
 │   ├── GambarPublik.php                 # URL gambar dari disk publik
 │   ├── MasalahItemKeranjang.php         # label masalah item, dipakai keranjang + checkout
+│   ├── ProksiTerpercaya.php             # alamat proxy TLS tepercaya (NFR-SEC-02)
 │   ├── PemakaianVoucher.php             # hitung kuota/pemakaian voucher (FR-CKOT-02 #3-#5)
 │   └── RingkasanPesanan.php             # status pesanan/pembayaran/desain, dipakai daftar + checkout (FR-ORDR-01)
 ├── Services/
@@ -294,7 +296,7 @@ php artisan test
 
 Pengujian berjalan di basis data terpisah `nichibag_test` (diatur di `phpunit.xml`), memakai PostgreSQL — bukan SQLite — supaya constraint dan tipe kolom yang dipakai produksi ikut teruji.
 
-Status terakhir: **868 test lulus, 3734 assertion** (dijalankan lokal dan otomatis di CI).
+Status terakhir: **873 test lulus, 3743 assertion** (dijalankan lokal dan otomatis di CI).
 
 Setiap push dan pull request ke `main` menjalankan `.github/workflows/tests.yml` di GitHub Actions: PHP 8.5, PostgreSQL 18, pemeriksaan format Laravel Pint, lalu seluruh test. Pekerjaan dianggap selesai hanya kalau badge CI hijau.
 
@@ -535,20 +537,21 @@ php artisan migrate --force        # tanpa konfirmasi interaktif
 php artisan storage:link           # /storage untuk foto produk, template, preview desain
 php artisan config:cache           # setelah .env final
 php artisan view:cache
+php artisan route:cache            # aman: tidak ada route berisi closure
 ```
 
-- **Jangan** `php artisan route:cache` atau `php artisan optimize` selama route `/` masih
-  berupa closure — route cache menolak closure dan perintahnya gagal. Setelah route itu
-  diganti controller, keduanya boleh dipakai.
+- `route:cache` dan `optimize` sekarang boleh dipakai: tidak ada lagi route berisi
+  Closure. Penyebabnya dua — route `/` dipindah ke `HomeController`, dan disk `local`
+  tidak lagi `serve` sehingga framework tidak mendaftarkan `GET/PUT storage/{path}`.
+  Jangan menambahkan route berisi closure baru; itu akan menggagalkan cache di CI/deploy.
 - Setiap kali `.env` berubah, jalankan `php artisan config:clear` lalu `config:cache` lagi;
   selama config ter-cache, perubahan `.env` tidak terbaca.
 - Folder `storage/` dan `bootstrap/cache/` harus dapat ditulis proses PHP.
-- Bila TLS diputus di reverse proxy (Nginx/Caddy/Cloudflare), teruskan header
-  `X-Forwarded-Proto` dan percayai proxy itu lewat
-  `$middleware->trustProxies(at: [...])` di `bootstrap/app.php` (sekarang belum disetel).
-  Tanpa itu Laravel mengira permintaan masih `http`, sehingga `route()` menghasilkan tautan
-  `http://` dan cookie `Secure` tidak terkirim — gejalanya "login berhasil tetapi kembali ke
-  halaman login".
+- Bila TLS diputus di reverse proxy (Nginx/Caddy/Cloudflare/tunnel), proxy itu harus
+  dipercaya agar header `X-Forwarded-Proto` dipakai. Loopback (`127.0.0.1`, `::1`) sudah
+  otomatis dipercaya, jadi ngrok/cloudflared di mesin yang sama langsung jalan. Proxy di
+  mesin lain ditambahkan lewat `TRUSTED_PROXIES` (dipisah koma). Jangan diisi `*`: semua
+  alamat jadi boleh memalsukan `X-Forwarded-*`.
 - Health check tersedia di `GET /up` (tanpa login) untuk pemantauan uptime; jangan pakai
   halaman lain sebagai probe.
 - Setelah deploy, jalankan `php artisan backup:harian` sekali dan periksa kedua berkas
@@ -888,6 +891,8 @@ SRS dan User Story tidak mengatur hal-hal berikut; nilainya dipilih saat impleme
 - **Retensi 7 hari berarti hari ini + 6 hari sebelumnya**: "minimal 7 hari" dibaca sebagai tujuh titik pemulihan harian, bukan tujuh hari setelah hari terakhir. `--retensi` dan `BACKUP_RETENSI_HARI` mengubahnya tanpa mengubah kode.
 - **Kata sandi database untuk `pg_dump` lewat `PGPASSWORD`, bukan argumen**: argumen perintah terlihat oleh pengguna lain di server yang sama lewat daftar proses; `pg_dump` membaca kata sandi dari variabel lingkungan.
 - **Cadangan tidak memakai Job/queue**: `backup:harian` berjalan langsung di scheduler dengan `withoutOverlapping()`, karena queue belum dipakai dan cadangan yang menunggu worker sama saja dengan tidak terjadwal.
+- **Route `/` jadi `HomeController` dan disk `local` tidak lagi `serve`**: `route:cache` menolak route berisi Closure, dan selama ini ada tiga — `/` milik kita, plus `GET/PUT storage/{path}` yang didaftarkan framework karena `filesystems.disks.local.serve = true`. Menyalakan `serve` lagi berarti `route:cache` mati dan `storage/app/private` punya pintu URL yang tidak dipakai aplikasi ini (unggahan ada di disk `public` + `storage:link`).
+- **Proxy tepercaya: loopback otomatis, sisanya lewat `TRUSTED_PROXIES`, tidak pernah `*`**: ngrok/cloudflared/Nginx lokal menghubungi aplikasi dari `127.0.0.1`/`::1`, jadi tunnel langsung jalan tanpa konfigurasi. Percaya pada semua alamat akan membuat siapa pun yang bisa menghubungi server memalsukan `X-Forwarded-Proto`/`X-Forwarded-For` — termasuk membuat tautan verifikasi berisi `https://` palsu.
 
 ## Aturan proyek yang tidak boleh dilanggar
 

@@ -3,6 +3,7 @@
 use App\Http\Middleware\Auth\EnsureUserHasRole;
 use App\Http\Middleware\Auth\EnsureUserIsActive;
 use App\Support\BatasPermintaan;
+use App\Support\ProksiTerpercaya;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -49,6 +50,11 @@ return Application::configure(basePath: dirname(__DIR__))
             // FR-AUTH-01: `active` menolak sesi milik akun yang dinonaktifkan.
             'active' => EnsureUserIsActive::class,
         ]);
+
+        // NFR-SEC-02: TLS diputus di reverse proxy/tunnel, jadi header
+        // `X-Forwarded-Proto` dari proxy tepercaya harus dipercaya. Tanpa ini
+        // setiap tautan kembali ke `http://` dan cookie `Secure` hilang.
+        $middleware->trustProxies(at: ProksiTerpercaya::daftar());
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Tautan bertanda tangan ditolak sebelum controller berjalan. Tanpa

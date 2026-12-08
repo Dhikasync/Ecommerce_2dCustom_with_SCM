@@ -33,7 +33,12 @@ return [
         'local' => [
             'driver' => 'local',
             'root' => storage_path('app/private'),
-            'serve' => true,
+            // Framework mendaftarkan route `GET/PUT storage/{path}` untuk disk
+            // yang `serve`-nya benar. Dua route itu memakai Closure, sehingga
+            // `route:cache` menolak seluruh aplikasi, dan disk privat jadi bisa
+            // dijangkau lewat URL. Aplikasi ini tidak pernah menyajikan berkas
+            // privat lewat URL (unggahan ada di disk `public` + `storage:link`).
+            'serve' => false,
             'throw' => false,
             'report' => false,
         ],
