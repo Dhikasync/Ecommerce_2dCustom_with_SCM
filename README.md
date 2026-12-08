@@ -87,6 +87,7 @@ app/
 │   ├── PengingatRevisiDesain.php          # pengingat masa revisi tersisa 1 hari (FR-SYS-01 #3)
 │   ├── ValidasiTerlambat.php              # eskalasi validasi > 2 hari kerja (FR-SYS-01 #4)
 │   └── PengingatStokMenipis.php           # pengingat stok berulang tiap 24 jam (FR-SYS-01 #6)
+│   └── BackupHarian.php                   # cadangan database + berkas, retensi 7 hari (NFR-AVL-01)
 ├── Rules/NomorTelepon.php               # format nomor telepon +62 (dipakai auth + profil)
 ├── Support/
 │   ├── BatasPermintaan.php              # balasan 429 Bahasa Indonesia (NFR-LOC-01)
@@ -293,7 +294,7 @@ php artisan test
 
 Pengujian berjalan di basis data terpisah `nichibag_test` (diatur di `phpunit.xml`), memakai PostgreSQL — bukan SQLite — supaya constraint dan tipe kolom yang dipakai produksi ikut teruji.
 
-Status terakhir: **862 test lulus, 3714 assertion** (dijalankan lokal dan otomatis di CI).
+Status terakhir: **868 test lulus, 3734 assertion** (dijalankan lokal dan otomatis di CI).
 
 Setiap push dan pull request ke `main` menjalankan `.github/workflows/tests.yml` di GitHub Actions: PHP 8.5, PostgreSQL 18, pemeriksaan format Laravel Pint, lalu seluruh test. Pekerjaan dianggap selesai hanya kalau badge CI hijau.
 
@@ -453,7 +454,7 @@ Di Windows Server, buat Task Scheduler dengan aksi yang sama (`php artisan sched
 setiap 1 menit). Jangan menjalankan `php artisan schedule:work` di server bersama cron —
 keduanya akan menjalankan tugas yang sama.
 
-Enam command yang ikut berjalan:
+Tujuh command yang ikut berjalan:
 
 | Command | Aturan |
 | --- | --- |
@@ -463,6 +464,7 @@ Enam command yang ikut berjalan:
 | `desain:pengingat-revisi` | FR-SYS-01 #3 — sisa ≤ 1 hari kalender |
 | `desain:validasi-terlambat` | FR-SYS-01 #4 — lebih dari 2 hari kerja |
 | `stok:pengingat-menipis` | FR-SYS-01 #6 — pengingat berulang tiap 24 jam |
+| `backup:harian` | NFR-AVL-01 — cadangan database + berkas, 01.00 |
 
 Semua memakai `withoutOverlapping()`, yang butuh cache bersama. Bila aplikasi dijalankan
 di lebih dari satu server, `CACHE_STORE` harus `database`/`redis` yang sama — kalau tidak,
@@ -480,7 +482,35 @@ php artisan schedule:list     # keenam command muncul, Next Due tiap menit
 php artisan orders:kedaluwarsa   # boleh dijalankan manual; hasilnya idempoten
 ```
 
-### 5. Worker queue (belum diperlukan)
+### 5. Cadangan harian (NFR-AVL-01, OPSIONAL)
+
+`php artisan backup:harian` membuat dua berkas per hari di folder cadangan:
+
+| Berkas | Isi | Sumber |
+| --- | --- | --- |
+| `database-YYYY-MM-DD.sql.gz` | dump SQL penuh, gzip | `pg_dump` pada koneksi `pgsql` |
+| `berkas-YYYY-MM-DD.zip` | hasil desain, gambar produk, template | disk `public` (`storage/app/public`) |
+
+```bash
+php artisan backup:harian                 # retensi dari config (7 hari)
+php artisan backup:harian --retensi=14    # sekali jalan dengan retensi lain
+```
+
+- Folder bawaan `storage/app/backup`, diubah lewat `BACKUP_FOLDER` (relatif terhadap
+  `storage/`, atau jalur penuh). Arahkan ke disk lain bila cadangan tidak boleh berada
+  di disk yang sama dengan aplikasi.
+- Retensi 7 hari berarti hari ini dan 6 hari sebelumnya masih dapat dipulihkan; yang
+  lebih tua dihapus. Hanya berkas berpola nama cadangan yang disentuh, berkas lain di
+  folder itu tidak.
+- `pg_dump` harus ada di `PATH` server; bila tidak, isi `BACKUP_PG_DUMP` dengan jalur
+  penuh. Kata sandi dikirim lewat `PGPASSWORD` di lingkungan proses, bukan argumen,
+  karena argumen perintah terlihat di daftar proses.
+- Perintah **gagal** (exit 1) bila `pg_dump` menolak, dan tidak meninggalkan berkas
+  setengah jadi: dump ditulis ke `.tmp` lalu dipindah setelah utuh.
+- Memulihkan: `gunzip -c database-YYYY-MM-DD.sql.gz | psql -U <user> <db>`, lalu
+  `unzip berkas-YYYY-MM-DD.zip -d storage/app/public`.
+
+### 6. Worker queue (belum diperlukan)
 
 Aplikasi belum memakai Job/`ShouldQueue`; email verifikasi, reset password, perubahan
 status, dan pengingat dikirim langsung di proses web. Artinya `php artisan queue:work`
@@ -497,7 +527,7 @@ autorestart=true
 Tabel `jobs` dan `failed_jobs` sudah tersedia dari migrasi bawaan, jadi tidak perlu migrasi
 baru.
 
-### 6. Urutan perintah deploy
+### 7. Urutan perintah deploy
 
 ```bash
 composer install --no-dev --optimize-autoloader
@@ -521,6 +551,9 @@ php artisan view:cache
   halaman login".
 - Health check tersedia di `GET /up` (tanpa login) untuk pemantauan uptime; jangan pakai
   halaman lain sebagai probe.
+- Setelah deploy, jalankan `php artisan backup:harian` sekali dan periksa kedua berkas
+  muncul di folder cadangan. Cadangan yang belum pernah dibuat sama dengan tidak punya
+  cadangan, dan yang paling sering rusak justru yang baru dipasang.
 - Migrasi membuat tabel; **akun Admin tidak dibuat aplikasi** — akun Admin Ecommerce dan
   Admin SCM disiapkan di luar aplikasi saat setup, sesuai aturan proyek.
 - Untuk pemeliharaan singkat, pakai `php artisan down` sebelum migrasi dan `php artisan up`
@@ -851,6 +884,10 @@ SRS dan User Story tidak mengatur hal-hal berikut; nilainya dipilih saat impleme
 - **Berkas template dan berkas desain ikut dilepas saat barisnya hilang (FR-CDSN-01/#3/#4)**: `templates.product_id` dan `users` memakai CASCADE, sehingga baris bisa hilang tanpa melewati controller. `ProductController::hapus()` mengumpulkan `templates.file` sebelum produk dihapus, dan `Design::booted()` menghapus `preview_gambar` serta folder `desain/gambar/{id}` dan `desain/preview/{id}` pada event `deleting`. Tanpa itu, disk menyimpan berkas yang tidak lagi bisa diakses dari aplikasi.
 - **Hapus varian tetap meng-cascade kartu stoknya (FR-PROD-01 #5)**: SRS hanya mensyaratkan "tidak memiliki pesanan aktif" dan kode juga menolak varian yang masih berstok, jadi hapus varian berstok 0 tetap diizinkan walaupun `stock_movements` lamanya ikut hilang. Konsekuensinya dicatat di sini, bukan ditutupi: kartu stok varian yang sudah dihapus tidak dapat ditampilkan lagi. Jejak pelaku aksi sensitif (penyesuaian stok, perubahan harga, persetujuan pembatalan) adalah urusan NFR-SEC-07 lewat `audit_logs`, bukan kolom baru di `stock_movements` — daftar kolom kartu stok di SRS tidak memuat pelaku.
 - **Jejak audit ditulis satu pintu (NFR-SEC-07)**: `App\Services\Audit\JejakAudit` menulis `audit_logs` dengan bentuk `data_lama`/`data_baru` yang sama untuk semua aksi, sehingga riwayat tidak berbeda-beda bentuk per modul. Tiga aksi dicatat: `penyesuaian_stok` (opname) menyimpan stok fisik dan reservasi sebelum/sesudah; `perubahan_harga` (`products` dan `variants`) hanya ditulis bila angka harga benar-benar berubah, bukan setiap penyimpanan ulang; `persetujuan_pembatalan` dan `penolakan_pembatalan` menyimpan status permohonan, status pesanan, dan pilihan `stok_dikembalikan`. Penolakan ikut dicatat karena keputusan itu juga mengubah nasib pesanan User, walau NFR-SEC-07 hanya menyebut "persetujuan". Semua penulisan berada di dalam transaksi yang sama dengan perubahannya, jadi aksi yang gagal (mis. refund ditolak gateway) tidak meninggalkan jejak setengah jadi. `created_at` menjadi waktunya dan `user_id` pelakunya; tidak ada endpoint baca karena dokumen tidak memintanya - jejak dibaca langsung dari basis data saat audit.
+- **Cadangan harian berupa dua berkas, bukan snapshot disk (NFR-AVL-01)**: dokumen hanya menyebut "dicadangkan setiap hari dengan retensi minimal 7 hari". Database dan berkas dipisah karena memulihkan salah satunya adalah keadaan yang sah — kode bisa di-deploy ulang, data pesanan tidak. Nama berkas memuat tanggal (`database-YYYY-MM-DD.sql.gz`, `berkas-YYYY-MM-DD.zip`) sehingga umurnya terbaca tanpa `mtime`, dan retensi menghapus hanya yang berpola nama itu.
+- **Retensi 7 hari berarti hari ini + 6 hari sebelumnya**: "minimal 7 hari" dibaca sebagai tujuh titik pemulihan harian, bukan tujuh hari setelah hari terakhir. `--retensi` dan `BACKUP_RETENSI_HARI` mengubahnya tanpa mengubah kode.
+- **Kata sandi database untuk `pg_dump` lewat `PGPASSWORD`, bukan argumen**: argumen perintah terlihat oleh pengguna lain di server yang sama lewat daftar proses; `pg_dump` membaca kata sandi dari variabel lingkungan.
+- **Cadangan tidak memakai Job/queue**: `backup:harian` berjalan langsung di scheduler dengan `withoutOverlapping()`, karena queue belum dipakai dan cadangan yang menunggu worker sama saja dengan tidak terjadwal.
 
 ## Aturan proyek yang tidak boleh dilanggar
 
