@@ -1,0 +1,282 @@
+=====================================================================
+CATATAN PERUBAHAN SRS - BIAYA CETAK PRODUK CUSTOM
+=====================================================================
+Tanggal catatan : 16 Desember 2026
+Dokumen target  : SRS di Google Drive (SRS_Ecommerce_Nichibag.docx)
+Acuan baris     : salinan lokal v1.5 (.opencode/skills/nichibag-docs/references/srs.md)
+Status          : BELUM diterapkan di Drive. File ini hanya catatan.
+
+PENTING:
+- Jangan sunting references/srs.md. Salinan itu dibangun ulang dari Drive.
+  Perubahan dilakukan di Drive, lalu references/srs.md diekspor ulang.
+- Nomor baris di bawah mengacu ke salinan lokal v1.5, untuk mencari letak
+  paragraf di Drive. Bukan nomor halaman.
+
+---------------------------------------------------------------------
+0. KEPUTUSAN YANG MENJADI DASAR PERUBAHAN
+---------------------------------------------------------------------
+- Biaya cetak Rp 2.500 per pcs, flat, diisi Admin Ecommerce pada
+  TEMPLATE DESAIN.
+- Rp 2.500 sudah termasuk semua biaya cetak: tinta, stiker, finishing.
+  Tidak ada field biaya finishing terpisah.
+- Harga produk custom per pcs = harga varian (blanko) + biaya cetak
+  template.
+- Tidak ada harga grosir bertingkat; satu varian satu harga per pcs.
+- MOQ tetap di varian (tidak ada field baru).
+- Harga mengikuti varian yang dipilih; angka DISALIN (snapshot) ke item
+  keranjang saat item ditambahkan, ikut ke item pesanan, dan tidak
+  berubah lagi walau tarif template diubah Admin.
+- Alur status, validasi desain, pembayaran gateway, stok: TIDAK berubah.
+
+---------------------------------------------------------------------
+1. DAFTAR PERUBAHAN DI SRS
+---------------------------------------------------------------------
+
+1.1 Halaman judul (baris 7 dan 13)
+    Sekarang : "Versi 1.5" / tanggal "03/12/2026"
+    Ganti    : "Versi 1.6" / tanggal penerbitan baru.
+
+1.2 Revision History (tabel baris 21-37, tambah satu baris setelah 1.5)
+    Tambah:
+    | Andhika Pratama Adhi Surya | 16/12/2026 | Penambahan FR-CDSN-08
+    Kalkulasi Harga Produk Custom dan kolom biaya cetak pada template
+    desain (Rp 2.500 per pcs, termasuk tinta, stiker, dan finishing);
+    harga produk custom = harga varian + biaya cetak template, disalin
+    ke item keranjang/pesanan; jumlah FR 42 menjadi 43 | 1.6 |
+
+1.3 Bab 1.2 Ruang lingkup
+    a. Baris 61 (Kustomisasi produk 2D):
+       Sekarang : "Kustomisasi produk 2D: pengelolaan template desain
+                   dan SLA produksi, editor desain 2D, ..."
+       Ganti    : "Kustomisasi produk 2D: pengelolaan template desain
+                   (termasuk biaya cetak per pcs) dan SLA produksi,
+                   editor desain 2D, ..."
+
+    b. Baris 77 (paragraf produk jadi/custom), tambah satu kalimat di
+       akhir paragraf:
+       "Harga produk custom dihitung dari harga varian ditambah biaya
+        cetak template desain yang ditetapkan Admin Ecommerce."
+
+    c. Baris 79 (jumlah FR):
+       Sekarang : "Seluruh 42 kebutuhan fungsional dicatat dalam SKPL
+                   ini. Dari jumlah tersebut, 31 berprioritas WAJIB,
+                   10 OPSIONAL, dan FR-SYS-01 dipecah per skenario
+                   (3 WAJIB, 5 OPSIONAL). ..."
+       Ganti    : "Seluruh 43 kebutuhan fungsional dicatat dalam SKPL
+                   ini. Dari jumlah tersebut, 32 berprioritas WAJIB,
+                   10 OPSIONAL, dan FR-SYS-01 dipecah per skenario
+                   (3 WAJIB, 5 OPSIONAL). ..."
+       (Cocokkan lagi angka WAJIB/OPSIONAL dengan hitungan tabel modul
+        setelah FR-CDSN-08 ditambahkan.)
+
+1.4 Bab 1.3 Definisi & Istilah (tabel baris 85 dst)
+    a. Baris 105 - Template Desain:
+       Sekarang : "Gambar dasar produk beserta ukuran kanvas dan batas
+                   area kustomisasi yang ditetapkan Admin Ecommerce."
+       Ganti    : "Gambar dasar produk beserta ukuran kanvas, batas
+                   area kustomisasi, dan biaya cetak per pcs yang
+                   ditetapkan Admin Ecommerce."
+
+    b. Tambah entri baru (misal setelah Template Desain):
+       | Biaya Cetak | Biaya cetak produk custom per pcs yang
+       ditetapkan Admin Ecommerce pada template desain, sudah mencakup
+       tinta, stiker, dan finishing. Harga produk custom = harga varian
+       + biaya cetak template. |
+
+1.5 Bab 2 Alur Utama Proses Bisnis
+    a. Baris 219 (paragraf pemesanan produk custom), tambah satu
+       kalimat:
+       "Harga produk custom yang muncul di keranjang dan checkout
+        dihitung dari harga varian ditambah biaya cetak template
+        desain."
+
+    b. Tabel 4 (baris 231-249) baris No. 4 "Pemesanan Produk Custom"
+       (baris 236):
+       Sekarang : "Membuat desain melalui editor 2D dan melanjutkan ke
+                   checkout."
+       Ganti    : "Membuat desain melalui editor 2D dan melanjutkan ke
+                   checkout dengan harga varian ditambah biaya cetak
+                   template."
+       Jumlah tahapan tetap 15; tidak ada tahap baru.
+
+1.6 Bab 4 - Tabel ringkasan modul (baris 198-211)
+    a. Baris 204 (CDSN):
+       Sekarang : | CDSN | Template desain, editor 2D, unggah gambar,
+                   preview, validasi dan revisi, SLA produksi | 7 (7 / 0) |
+       Ganti    : | CDSN | Template desain, editor 2D, unggah gambar,
+                   preview, validasi dan revisi, SLA produksi, kalkulasi
+                   harga custom | 8 (8 / 0) |
+
+    b. Baris 211 (Total):
+       Sekarang : | Total |  | 42 |
+       Ganti    : | Total |  | 43 |
+
+1.7 Bab 4.3.2 Reaksi Sistem PROD (baris 536)
+    Tambah di akhir sel respons baris 536:
+    "Untuk produk custom, Admin Ecommerce juga mengisi biaya cetak per
+     pcs pada template desain yang dikaitkan."
+
+1.8 Bab 4.3.3 Tabel FR-PROD-01 (baris 546)
+    Ganti Aturan Utama menjadi:
+    "Admin Ecommerce menambah, mengubah, dan menghapus produk jadi dan
+     produk custom beserta varian, harga, berat, dan gambar; produk
+     custom dikaitkan dengan template desain yang memuat ukuran kanvas,
+     batas area kustomisasi, dan biaya cetak per pcs."
+
+1.9 Bab 4.4.2 Reaksi Sistem KTLG (baris 568-569)
+    a. Baris 568 (membuka katalog):
+       Sekarang : "... harga mulai dari varian termurah, MOQ, dan
+                   tombol ..."
+       Ganti    : "... harga mulai dari varian termurah (untuk produk
+                   custom ditambah biaya cetak template), MOQ, dan
+                   tombol ..."
+
+    b. Baris 569 (membuka detail produk), tambah di akhir sel:
+       "Untuk produk custom, sistem juga menampilkan rincian harga per
+        pcs: harga blanko (varian) dan biaya cetak template."
+
+1.10 Bab 4.5.1 Deskripsi CDSN (baris 593)
+     Sekarang : "Modul ini terdiri dari 7 kebutuhan fungsional, semuanya
+                 WAJIB: FR-CDSN-01 sampai FR-CDSN-07."
+     Ganti    : "Modul ini terdiri dari 8 kebutuhan fungsional, semuanya
+                 WAJIB: FR-CDSN-01 sampai FR-CDSN-08."
+
+1.11 Bab 4.5.2 Reaksi Sistem CDSN (baris 599 dst)
+     a. Baris 599 (Admin mengunggah template), tambah di akhir sel:
+        "... serta biaya cetak per pcs; perubahan biaya cetak tidak
+         mengubah harga pada pesanan yang sudah dibuat."
+
+     b. Tambah satu baris baru setelah baris 599:
+        | Admin Ecommerce mengisi biaya cetak template | Sistem
+        menyimpan biaya cetak per pcs pada template; template tanpa
+        biaya cetak membuat produk custom tidak dapat diaktifkan. |
+
+     c. Baris 603 (User membuka Preview), tambah di akhir sel:
+        "Preview juga menampilkan rincian harga per pcs (harga varian
+         + biaya cetak template) dan subtotal item sebelum User
+         menambahkan desain ke keranjang."
+
+1.12 Bab 4.5.3 Kebutuhan Fungsional CDSN (baris 611-619)
+     a. Baris 613 (FR-CDSN-01), ganti Aturan Utama menjadi:
+        "Admin Ecommerce mengelola template desain, ukuran kanvas, batas
+         area kustomisasi, biaya cetak per pcs, dan kaitan template ke
+         produk custom; perubahan biaya cetak tidak mengubah pesanan
+         yang sudah dibuat; format template PNG, JPG, atau SVG maksimal
+         10 MB (NFR-FIL-02)."
+
+     b. Tambah satu baris baru setelah baris 619 (FR-CDSN-07):
+
+        | FR-CDSN-08 | Kalkulasi Harga Produk Custom | WAJIB | Harga
+        produk custom per pcs = harga varian (blanko) + biaya cetak
+        template (Rp 2.500 per pcs, sudah mencakup tinta, stiker, dan
+        finishing); rincian harga tampil di detail produk custom dan
+        Preview; angka disalin ke item keranjang saat item ditambahkan
+        dan tidak berubah mengikuti perubahan tarif template; template
+        tanpa biaya cetak membuat produk custom tidak dapat diaktifkan. |
+
+1.13 Bab 4.6.2 Reaksi Sistem CART/CKOT (baris 646-648)
+     a. Baris 646 (User menambah desain custom ke keranjang), tambah di
+        akhir sel:
+        "Sistem menyalin rincian harga (harga blanko, biaya cetak,
+         harga per pcs, subtotal) ke item keranjang."
+
+     b. Baris 648 (ringkasan keranjang), tambah di akhir sel:
+        "Item custom menampilkan harga per pcs yang sudah termasuk
+         biaya cetak."
+
+1.14 Bab 4.6.3 Kebutuhan Fungsional CART/CKOT (baris 659-661)
+     a. Baris 659 (FR-CART-01), ganti Aturan Utama menjadi:
+        "User menambah, mengubah jumlah, dan menghapus item keranjang,
+         dengan keranjang jadi dan keranjang custom yang terpisah;
+         rincian harga item custom (harga blanko + biaya cetak) disalin
+         ke item keranjang dan tidak berubah mengikuti perubahan tarif
+         template."
+
+     b. Baris 661 (FR-CKOT-01), tambah di dalam Aturan Utama setelah
+        "termasuk ongkir":
+        "termasuk ongkir (dan biaya cetak untuk item custom)"
+
+1.15 Bab 6 Kebutuhan Lain - Kebutuhan database (baris 1032)
+     Tidak ada entitas baru. Tambah satu kalimat:
+     "Template desain menyimpan biaya cetak per pcs. Item keranjang dan
+      item pesanan menyimpan salinan harga blanko, biaya cetak, dan
+      harga per pcs saat item ditambahkan, sehingga perubahan tarif
+      template tidak mengubah pesanan lama."
+
+     Sinkronkan dengan ERD (Lampiran B dan diagram di TA/Diagram):
+     - tabel template_desain : tambah kolom biaya_cetak (integer, rupiah)
+     - tabel item keranjang dan item_pesanan : tambah kolom salinan
+       biaya_cetak dan harga_blanko (atau harga_satuan + biaya_cetak)
+
+1.16 Lampiran A - Asumsi dan Ketentuan
+     Tambah satu butir:
+     "Biaya cetak produk custom sebesar Rp 2.500 per pcs ditetapkan
+      Admin Ecommerce pada template desain dan sudah mencakup tinta,
+      stiker, serta finishing. MOQ per varian tetap berlaku dan tidak
+      berubah karena biaya cetak."
+
+1.17 Lampiran B - Tabel B.1 Daftar Use Case (baris 1123-1135)
+     Tidak ada Use Case baru; jumlah UC tetap 57. Hanya kolom
+     "FR Terkait" yang ditambah FR-CDSN-08:
+     - UC-13 Lihat Detail Produk (baris 1123): FR-KTLG-02
+       -> "FR-KTLG-02, FR-CDSN-08"
+     - UC-15 Kelola Template Desain (baris 1125): FR-CDSN-01
+       -> "FR-CDSN-01, FR-CDSN-08"
+     - UC-24 Kelola Keranjang (baris 1134): FR-CART-01
+       -> "FR-CART-01, FR-CDSN-08"
+     - UC-25 Lihat Ringkasan Keranjang (baris 1135): FR-CART-02
+       -> "FR-CART-02, FR-CDSN-08"
+
+---------------------------------------------------------------------
+2. YANG TIDAK BERUBAH
+---------------------------------------------------------------------
+- Status pesanan, status pembayaran, status desain (Lampiran A).
+- Alur Checkout -> Validasi Desain -> Bayar -> Produksi.
+- Aturan MOQ (FR-PROD-03), stok per varian, reservasi stok.
+- Pembayaran hanya lewat gateway Midtrans (FR-PAYM-01, FR-PAYM-02).
+- Tidak ada NFR baru.
+- Jumlah Use Case tetap 57; jumlah layar tetap.
+
+---------------------------------------------------------------------
+3. CATATAN DEPENDENSI
+---------------------------------------------------------------------
+- Perubahan ini berasal dari User Story v1.1.5 (FR-CDSN-08 baru +
+  revisi FR-CDSN-01, FR-PROD-01, FR-CART-01, FR-CDSN-07).
+- Setelah User Story di Drive menjadi v1.1.5, ubah rujukan
+  "User Story v1.1.4" di baris 453, 927, 951, 982 menjadi v1.1.5.
+- Setelah SRS di Drive menjadi 1.6, ekspor ulang dan bangun ulang skill
+  nichibag-docs supaya references/srs.md ikut diperbarui.
+
+---------------------------------------------------------------------
+4. CHECKLIST (centang setelah diterapkan di Drive)
+---------------------------------------------------------------------
+[ ] 1.1  Halaman judul: Versi 1.6 + tanggal
+[ ] 1.2  Revision History: baris baru 1.6
+[ ] 1.3a Baris 61: template desain termasuk biaya cetak
+[ ] 1.3b Baris 77: kalimat harga custom
+[ ] 1.3c Baris 79: 43 FR, 32 WAJIB
+[ ] 1.4a Baris 105: definisi Template Desain
+[ ] 1.4b Entri baru: Biaya Cetak
+[ ] 1.5a Baris 219: kalimat harga custom di alur
+[ ] 1.5b Tabel 4 No. 4: harga varian + biaya cetak template
+[ ] 1.6a Baris 204: CDSN 7 (7/0) -> 8 (8/0)
+[ ] 1.6b Baris 211: Total 42 -> 43
+[ ] 1.7  Baris 536: respons Admin menambah produk custom
+[ ] 1.8  Baris 546: FR-PROD-01
+[ ] 1.9a Baris 568: harga mulai + biaya cetak
+[ ] 1.9b Baris 569: rincian harga di detail produk custom
+[ ] 1.10 Baris 593: 8 FR, FR-CDSN-01 s.d. FR-CDSN-08
+[ ] 1.11a Baris 599: biaya cetak di template
+[ ] 1.11b Baris baru: Admin mengisi biaya cetak template
+[ ] 1.11c Baris 603: Preview menampilkan rincian harga
+[ ] 1.12a Baris 613: FR-CDSN-01
+[ ] 1.12b Baris baru: FR-CDSN-08
+[ ] 1.13a Baris 646: salin rincian harga ke keranjang
+[ ] 1.13b Baris 648: ringkasan keranjang item custom
+[ ] 1.14a Baris 659: FR-CART-01
+[ ] 1.14b Baris 661: FR-CKOT-01
+[ ] 1.15 Baris 1032 + ERD: kolom biaya_cetak & salinan di item
+[ ] 1.16 Lampiran A: butir biaya cetak Rp 2.500
+[ ] 1.17 Tabel B.1: FR-CDSN-08 pada UC-13, UC-15, UC-24, UC-25
+[ ] 3    Rujukan User Story v1.1.4 -> v1.1.5 (baris 453, 927, 951, 982)
+=====================================================================

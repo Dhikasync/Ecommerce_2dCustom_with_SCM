@@ -1,0 +1,492 @@
+=====================================================================
+CATATAN PERUBAHAN SRS - STOK ETALASE (DIKELOLA ADMIN ECOMMERCE)
+=====================================================================
+Tanggal catatan : 16 Desember 2026
+Dokumen target  : SRS v1.5 + User Story v1.1.4 di Google Drive
+Acuan baris     : salinan lokal v1.5 / v1.1.4
+Status          : CATATAN KERJA. Keputusan pengguna 16 Des 2026: cukup
+                  dicatat di file .txt ini, TIDAK perlu mengubah SRS /
+                  User Story di Google Drive.
+Catatan terkait : CATATAN-PERUBAHAN-SRS-BIAYA-CETAK.txt
+Audit ulang     : 17 Desember 2026 - dicek ulang terhadap
+                  references/srs.md (v1.5) dan references/user-story.md
+                  (v1.1.4); tambahan di §2.12, §3.7, §3.8, checklist §5.
+
+PENTING:
+- Jangan sunting references/srs.md atau references/user-story.md.
+- Isi dokumen SRS/User Story di Drive tidak diubah; file .txt ini
+  menjadi acuan kerja untuk penyesuaian desain dan implementasi.
+- Nomor baris di bawah mengacu ke salinan lokal, bukan nomor halaman.
+- Perubahan ini BERTENTANGAN dengan aturan v1.5 yang menyatakan hanya
+  Admin SCM yang boleh mengubah angka stok (baris SRS 308, 530, 764,
+  1016; User Story 218, 822). Semua titik itu wajib ikut direvisi.
+
+---------------------------------------------------------------------
+0. KEPUTUSAN YANG MENJADI DASAR PERUBAHAN
+---------------------------------------------------------------------
+Koreksi pengguna, 16 Desember 2026 (inti):
+- Admin Ecommerce bisa mengelola stok yang tampil di etalase. Namanya
+  STOK ETALASE.
+- Stok di gudang tetap dikelola Admin SCM.
+- Contoh: stok gudang 100. Admin Ecommerce mau stok etalase 50, maka
+  diambil 50 pcs dari gudang: stok etalase = 50, stok gudang = 50.
+- Admin Ecommerce tidak boleh menetapkan stok etalase melebihi stok
+  gudang yang tersedia saat itu.
+
+---------------------------------------------------------------------
+1. MODEL ATURAN (TURUNAN LANGSUNG DARI KOREKSI + ATURAN LAMA)
+---------------------------------------------------------------------
+Per varian (SKU) ada dua bak stok fisik:
+  a. STOK GUDANG - dikelola Admin SCM: stok awal, barang masuk (PO),
+     stock opname.
+  b. STOK ETALASE - dikelola Admin Ecommerce, diambil dari stok gudang.
+
+Aturan turunan:
+  1. Memindahkan N pcs dari gudang ke etalase:
+     stok_etalase += N ; stok_gudang -= N. Total fisik tidak berubah.
+     Syarat: N <= stok gudang tersedia (yang tidak terikat).
+  2. Mengurangi stok etalase sebanyak N mengembalikan N pcs ke gudang,
+     selama tidak membuat stok etalase tersedia menjadi negatif
+     (tidak boleh di bawah stok etalase yang sedang direservasi).
+  3. Yang dijual di etalase adalah stok etalase.
+     Stok Tersedia etalase = Stok Etalase - Stok Reservasi etalase.
+     Checkout mereservasi stok etalase; Lunas mengurangi Stok Etalase
+     secara permanen; batal sebelum Lunas melepas reservasi ke
+     Stok Etalase.
+  4. Stok gudang hanya berubah karena: stok awal (Admin SCM), barang
+     masuk (PO), stock opname gudang (Admin SCM), transfer ke/dari
+     etalase (Admin Ecommerce), dan pengembalian stok pada pembatalan
+     setelah Lunas (FR-ORDR-06 #2) - dikembalikan ke stok etalase
+     sesuai aturan rilis ini kecuali diputuskan lain.
+  5. Stock opname Admin SCM hanya menyentuh Stok Gudang; Stok Etalase
+     tidak ikut dikoreksi.
+  6. Varian baru tetap mulai 0; Admin SCM input stok awal ke gudang
+     lebih dulu, baru Admin Ecommerce bisa mengisi stok etalase.
+  7. Produk custom memakai varian dasar (blanko); aturannya sama.
+  8. Semua perpindahan (gudang->etalase, etalase->gudang, penjualan
+     dari etalase, opname, restock, stok awal) tercatat di Kartu Stok.
+
+PERLU KONFIRMASI (belum disebut pengguna, tidak ada di v1.5):
+  - Dasar Stok Minimum / Notifikasi Stok Menipis (FR-SCM-02).
+    Usulan: dihitung dari TOTAL STOK FISIK = Stok Gudang + Stok
+    Etalase, supaya memindahkan barang ke etalase tidak memicu alarm
+    "menipis" palsu. Alternatif: hanya Stok Gudang.
+  - Tujuan pengembalian stok atas pembatalan setelah Lunas yang
+    disetujui (FR-ORDR-06 #2): dokumen hanya menulis "stok
+    dikembalikan". Usulan: masuk ke Stok Etalase (sesuai §1.4).
+
+BUKAN KONFIRMASI - SUDAH DIDUKUNG DOKUMEN v1.5 / v1.1.4:
+  - Stock opname Admin SCM hanya menyentuh Stok Gudang: SRS 108
+    ("pengecekan fisik gudang"), SRS 773, dan User Story FR-SCM-01 #4
+    (baris 662) memakai objek gudang/fisik gudang. Cukup diperjelas
+    menjadi "Stok Gudang saja", bukan asumsi baru.
+
+KEPUTUSAN DOKUMEN YANG DIUSULKAN (bukan aturan bisnis baru):
+  - Perluas FR-PROD-01 (Kelola Produk) dan FR-SCM-01 (Stok Gudang
+    Terintegrasi Etalase); TIDAK menambah FR baru. Jumlah FR tetap 43
+    (32 WAJIB) setelah FR-CDSN-08 dari catatan biaya cetak.
+  - Definisi "Stok Fisik" dipecah menjadi "Stok Gudang" dan "Stok
+    Etalase"; "Stok Tersedia" tetap nama angka turunan di etalase.
+  - Nama field baru di ERD diusulkan: `stok_etalase` (tersimpan) dan
+    reservasi tetap di `stok_direservasi` (kini milik etalase);
+    `stok_fisik` lama dibaca sebagai total atau diganti `stok_gudang`
+    + `stok_etalase` - detail kolom ditetapkan di ERD v1.6.
+
+---------------------------------------------------------------------
+2. DAFTAR PERUBAHAN DI SRS
+---------------------------------------------------------------------
+
+2.1 Halaman judul + Revision History
+    - Gabungkan dengan revisi v1.6 dari catatan biaya cetak (jika
+      belum terbit), atau tambah baris revisi berikutnya.
+    - Tambah ringkasan revisi stok etalase: Admin Ecommerce mengelola
+      Stok Etalase dari Stok Gudang; definisi stok dua bak; batas
+      transfer; perubahan FR-PROD-01 dan FR-SCM-01.
+
+2.2 Bab 1.2 Ruang lingkup
+    a. Baris 69:
+       Sekarang : "Manajemen persediaan: stok fisik, stok reservasi,
+                   stok tersedia, stok awal, penyesuaian stok (stock
+                   opname), kartu stok, dan notifikasi stok menipis."
+       Ganti    : tambahkan "stok etalase" dan "stok gudang", mis.
+                   "Manajemen persediaan: stok gudang, stok etalase,
+                   stok reservasi, stok tersedia, stok awal,
+                   penyesuaian stok (stock opname), kartu stok, dan
+                   notifikasi stok menipis."
+
+    b. Baris 79 (jumlah FR): tetap 43 / 32 WAJIB bila tidak ada FR
+       baru; sesuaikan kalimat jika angka berubah karena catatan biaya
+       cetak.
+
+2.3 Bab 1.3 Definisi & Istilah (baris 85-118)
+    a. Baris 89 (Admin Ecommerce): tambahkan "...serta mengatur stok
+       etalase per varian dari stok gudang".
+    b. Baris 90 (Admin SCM): "yang mengelola stok gudang, ...".
+    c. Baris 94 (Stok Fisik): pecah/ubah.
+       - Tambah entri "Stok Gudang": jumlah persediaan fisik yang
+         tersimpan di gudang dan dikelola Admin SCM (stok awal,
+         barang masuk, stock opname).
+       - Tambah entri "Stok Etalase": jumlah persediaan per varian
+         yang ditempatkan di etalase oleh Admin Ecommerce dengan
+         mengambil dari Stok Gudang; dibatasi Stok Gudang tersedia.
+       - "Stok Fisik" boleh dipertahankan sebagai gabungan Stok
+         Gudang + Stok Etalase, atau diganti keduanya secara
+         konsisten di seluruh dokumen.
+    d. Baris 95-96:
+       - Stok Reservasi: "Jumlah stok etalase yang sementara
+         dialokasikan untuk pesanan..."
+       - Stok Tersedia: "Jumlah stok etalase yang dapat digunakan
+         untuk transaksi; Stok Etalase dikurangi Stok Reservasi."
+    e. Baris 104 (Varian Dasar): "Stoknya (gudang dan etalase)
+       dikelola seperti varian lain."
+    f. Baris 107 (Stok Minimum): cantumkan objeknya (usulan: total
+       stok fisik gudang + etalase; menunggu konfirmasi butir 1).
+    g. Baris 108 (Stock Opname): "Penyesuaian Stok Gudang berdasarkan
+       pengecekan fisik gudang."
+    h. Baris 109 (Kartu Stok): tambahkan jenis mutasi transfer
+       gudang<->etalase dan penjualan etalase.
+
+2.4 Bab 2 Alur Utama Proses Bisnis
+    a. Baris 223:
+       "mengubah stok yang sebelumnya berstatus reservasi menjadi
+       pengurangan pada stok fisik" -> "menjadi pengurangan pada
+       Stok Etalase".
+    b. Baris 227: tambahkan bahwa Admin Ecommerce memindahkan stok
+       dari gudang ke etalase (Stok Etalase) dan stok gudang
+       berkurang sebesar yang dipindahkan.
+    c. Baris 240 (Tabel 4 No. 8): "mengurangi Stok Etalase".
+    d. Opsional: tambah kalimat/baris tahap transfer etalase bila
+       perlu; jumlah tahapan Tabel 4 tetap 15.
+
+2.5 Bab 3 Kategori Pengguna
+    - Baris 259 (Admin Ecommerce): tambahkan "stok etalase".
+    - Baris 260 (Admin SCM): "Stok gudang (stok awal, penyesuaian,
+      stok minimum), ...".
+    - Baris 308 (Aturan Kepemilikan stok): REWRITE.
+      Sekarang : "Kepemilikan stok: angka stok hanya diinput dan
+                  diubah oleh Admin SCM. Admin Ecommerce
+                  mendefinisikan produk dan varian tetapi tidak
+                  mengubah stok."
+      Ganti    : "Kepemilikan stok: Stok Gudang hanya diinput dan
+                  diubah oleh Admin SCM; Stok Etalase diatur oleh
+                  Admin Ecommerce dengan mengambil atau
+                  mengembalikan stok dari/ke Stok Gudang. Admin
+                  Ecommerce tidak dapat menetapkan Stok Etalase
+                  melebihi Stok Gudang yang tersedia."
+
+2.6 Bab 4 Ringkasan modul (Tabel 3, baris 198-211)
+    - Baris 202 PROD: "Produk, kategori, varian (SKU), MOQ, dan stok
+      etalase".
+    - Baris 208 SCM: "Stok gudang dan transfer etalase, stok menipis,
+      Purchase Order, ...".
+    - Jumlah FR tidak berubah bila tidak ada FR baru.
+
+2.7 Bab 4.3 Modul PROD
+    - Baris 530: REWRITE. "Hanya Admin Ecommerce yang mengelola
+      produk, kategori, MOQ, dan Stok Etalase; Stok Gudang dikelola
+      Admin SCM di modul SCM."
+    - Tabel reaksi baris 536-540:
+      * Baris 537 (Admin menambah varian baru): tambahkan
+        "Stok Etalase mulai 0 dan belum dapat diisi sampai Admin SCM
+        menginput stok awal gudang."
+      * Tambah baris reaksi baru:
+        "Admin Ecommerce mengubah Stok Etalase varian | Sistem
+        memindahkan selisih dari Stok Gudang ke Stok Etalase (atau
+        sebaliknya), menolak bila melebihi Stok Gudang tersedia atau
+        membuat Stok Etalase di bawah reservasi, dan mencatat mutasi
+        di kartu stok."
+    - Baris 546 FR-PROD-01: REWRITE Aturan Utama -> "Admin Ecommerce
+      menambah, mengubah, dan menghapus produk jadi dan produk custom
+      beserta varian, harga, berat, gambar, MOQ, dan Stok Etalase
+      (dibatasi Stok Gudang tersedia); produk custom dikaitkan dengan
+      template desain."
+
+2.8 Bab 4.4 Katalog / 4.6 Keranjang / 4.7 Pembayaran / 4.8 Pesanan
+    - Baris 569, 578 (KTLG): tegaskan "Stok Tersedia" = Stok Etalase
+      - Stok Reservasi; varian Stok Habis bila Stok Tersedia <= 0.
+    - Baris 645, 647, 648 (CART): "Stok Tersedia" mengacu ke etalase.
+    - Baris 689 (PAYM): "mengubah Stok Reservasi menjadi pengurangan
+      Stok Etalase".
+    - Baris 692, 724 (pembatalan sebelum Lunas): "melepas Stok
+      Reservasi kembali ke Stok Tersedia etalase".
+    - Baris 731 dan sekitarnya (ORDR-06): pengembalian stok setelah
+      Lunas menambah Stok Etalase (atau Stok sesuai keputusan; samakan
+      dengan FR-SCM-01 #3).
+    - Baris 847 (SYS): "melepas Stok Reservasi" -> etalase.
+
+2.9 Bab 4.9 Modul SCM (baris 764-799)
+    - Baris 764: REWRITE. "Hanya Admin SCM yang menginput atau
+      mengubah Stok Gudang; Admin Ecommerce mengatur Stok Etalase
+      dengan transfer dari Stok Gudang. Satuan stok adalah varian
+      (SKU)..."
+    - Baris 770: "menampilkan daftar seluruh varian dengan Stok
+      Gudang, Stok Etalase, Stok Reservasi etalase, Stok Tersedia
+      (= Stok Etalase - Stok Reservasi), serta status..."
+    - Baris 771: "pengurangan Stok Etalase" (bukan Stok Fisik gudang).
+    - Baris 772: "melepas Stok Reservasi kembali ke Stok Tersedia
+      etalase; Stok Etalase dikembalikan..." sesuaikan.
+    - Baris 774: tipe pergerakan kartu stok tambah "transfer ke
+      etalase" dan "transfer dari etalase"/"penjualan"; kolom
+      rincian Stok Gudang/Etalase/Reservasi/Tersedia.
+    - Baris 775: stok awal menambah Stok Gudang; Stok Etalase tetap 0
+      sampai Admin Ecommerce mengisi.
+    - Baris 778: barang masuk menambah Stok Gudang.
+    - Baris 785 FR-SCM-01: REWRITE -> "Admin SCM mengelola Stok Gudang
+      dengan Stok Reservasi etalase dan Stok Tersedia etalase, termasuk
+      stok awal, stock opname, kartu stok, dan penerimaan transfer
+      etalase; Admin Ecommerce mengatur Stok Etalase..."
+    - Baris 786 FR-SCM-02: sesuaikan dasar notifikasi menipis sesuai
+      konfirmasi butir 1.
+
+2.10 Bab 6 Aturan Bisnis (baris 1016) & Asumsi/ERD
+    - Baris 336 (AS-04): "Stok etalase dan stok gudang berasal dari
+      satu sumber data per varian" -> tambah penjelasan dua bak dan
+      transfernya.
+    - Baris 1016 (Aturan Stok): REWRITE.
+      "Stok Tersedia = Stok Etalase - Stok Reservasi. Stok Gudang
+       dikelola Admin SCM; Stok Etalase dikelola Admin Ecommerce
+       dengan mengambil/mengembalikan dari/ke Stok Gudang dan tidak
+       boleh melebihi Stok Gudang tersedia. Produk custom memakai
+       varian dasar (blanko)... dst."
+    - Baris 1032 Kebutuhan database: entitas/kartu stok mencakup mutasi
+      transfer etalase; kolom ERD ditetapkan di Lampiran B.
+    - Baris 1036 (uji): belum ada.
+
+2.11 Lampiran B (Use Case)
+    - UC-09 (Kelola Produk dan Varian) mencakup pengaturan Stok
+      Etalase; UC-44 dst tetap. Tidak ada UC baru bila FR tidak baru.
+
+2.12 Tambahan hasil audit ulang 17 Des 2026 (SRS v1.5)
+    a. Baris 161 (Bab 2.2): "Stok yang tampil di etalase dan di gudang
+       berasal dari satu sumber data, dengan tiga komponen: Stok
+       Fisik, Stok Reservasi, dan Stok Tersedia (Stok Fisik dikurangi
+       Stok Reservasi)" -> dua bak (Stok Gudang dan Stok Etalase)
+       tetap satu sumber data per varian; Stok Tersedia etalase =
+       Stok Etalase - Stok Reservasi.
+    b. Baris 406 (Tabel 3, Manajemen Persediaan): aktor "Admin SCM"
+       -> tambah Admin Ecommerce untuk pengaturan Stok Etalase.
+    c. Baris 774: daftar tipe mutasi kartu stok sudah memuat "stok
+       awal", sedangkan User Story FR-SCM-01 #5 (baris 663) tidak;
+       samakan daftar tipe saat menambah transfer gudang<->etalase,
+       penjualan etalase, dan opname gudang.
+    d. Koreksi acuan: frasa "Stok Tersedia = Stok Fisik - Stok
+       Reservasi" MASIH bunyi SRS 770, 785, 1016 dan User Story
+       FR-SCM-01 #1 (baris 659). Rumus "Stok Tersedia etalase = Stok
+       Etalase - Stok Reservasi" adalah aturan baru (§1.3), belum ada
+       di dokumen; jangan dikutip seolah sudah di SRS 770.
+
+---------------------------------------------------------------------
+3. DAFTAR PERUBAHAN DI USER STORY (v1.1.4 -> revisi berikutnya)
+---------------------------------------------------------------------
+3.1 FR-PROD-01 (baris 207-224)
+    - Baris 218 skenario #3: hapus "Admin Ecommerce tidak mengisi atau
+      mengubah angka stok"; ganti menjadi varian baru stok gudang 0
+      dan stok etalase 0, notifikasi ke Admin SCM.
+    - Tambah skenario baru (mis. #10): "Mengatur stok etalase" -
+      Admin Ecommerce mengisi Stok Etalase <= Stok Gudang tersedia;
+      sistem memindahkan dari gudang ke etalase dan mencatat mutasi.
+    - Tambah skenario #11: "Stok etalase melebihi stok gudang" -
+      sistem menolak dengan pesan spesifik.
+    - Tambah skenario #12 (bila disetujui): pengurangan stok etalase
+      mengembalikan ke gudang; tidak boleh di bawah reservasi.
+
+3.2 FR-SCM-01 (baris 650-665)
+    - Baris 653 narasi: stok gudang tersinkron dengan etalase melalui
+      transfer etalase yang diatur Admin Ecommerce.
+    - Baris 659 skenario #1: tampilkan Stok Gudang, Stok Etalase,
+      Stok Direservasi etalase, Stok Tersedia etalase, status.
+    - Baris 660 skenario #2: Lunas mengurangi Stok Etalase.
+    - Baris 661 skenario #3: pembatalan mengembalikan sesuai rilis.
+    - Baris 662 skenario #4: opname menyentuh Stok Gudang saja.
+    - Baris 663 skenario #5: kartu stok memuat mutasi transfer
+      gudang<->etalase dan penjualan etalase.
+    - Baris 664 skenario #6: stok awal menambah Stok Gudang dan
+      varian belum bisa dibeli sampai Stok Etalase diisi (FR-PROD-01).
+    - Baris 665 skenario #7: varian dasar sama.
+    - Tambah skenario #8: "Transfer stok gudang ke etalase oleh Admin
+      Ecommerce" - stok gudang berkurang, stok etalase bertambah,
+      tercatat di kartu stok.
+
+3.3 FR-SCM-02 (baris 667-679)
+    - Skenario #2/#3: sesuaikan dasar Stok Minimum yang dikonfirmasi
+      (usulan total gudang + etalase).
+    - Skenario "Stok Habis": tandai habis bila Stok Tersedia etalase
+      <= 0 (bukan sekadar total fisik 0).
+
+3.4 FR-SCM-03 (baris 681-695)
+    - Baris 693 skenario #4: barang masuk menambah Stok Gudang.
+
+3.5 Lampiran A (baris 806-830)
+    - Baris 808: reservasi memakai stok etalase.
+    - Baris 812: perjelas dua bak (gudang dan etalase) tetap satu
+      sumber data per varian.
+    - Baris 820: varian dasar dikelola Admin SCM untuk Stok Gudang dan
+      Admin Ecommerce untuk Stok Etalase.
+    - Baris 822: REWRITE "Kepemilikan stok": Admin Ecommerce mengelola
+      Stok Etalase (transfer dari gudang); Admin SCM mengelola Stok
+      Gudang (stok awal, restock, opname).
+
+3.6 Tabel alur (baris 93) dan aktor (baris 71)
+    - Sesuaikan ringkasan stok dan peran bila perlu.
+
+3.7 Tambahan hasil audit ulang 17 Des 2026 (User Story v1.1.4)
+    a. FR-PAYM-01 #2 (baris 525): "mengonversi Stok Direservasi
+       menjadi pengurangan Stok Fisik gudang secara permanen" ->
+       pengurangan Stok Etalase.
+    b. FR-PAYM-01 #4 (baris 527): "melepas Stok Direservasi kembali
+       ke Stok Tersedia gudang" -> melepas reservasi etalase sehingga
+       Stok Tersedia etalase kembali.
+    c. FR-PAYM-02 #2 (baris 540): "pengurangan Stok Fisik gudang" ->
+       pengurangan Stok Etalase.
+    d. FR-PAYM-02 #3 (baris 541): "melepas Stok Direservasi varian
+       dasar" -> melepas reservasi etalase varian tersebut.
+    e. FR-ORDR-02 #1 (baris 582): "melepas Stok Direservasi kembali
+       ke Stok Tersedia" -> Stok Tersedia etalase.
+    f. FR-ORDR-02 #3 (baris 584): "Stok Fisik varian dasar
+       dikembalikan" -> sesuai bak pada keputusan §0 (usulan Stok
+       Etalase).
+    g. FR-ORDR-06 #2 (baris 642): "stok dikembalikan" belum menyebut
+       bak; tambahkan "ke Stok Etalase" bila usulan §0 diterima.
+    h. FR-SCM-01 #2 (baris 660): hapus "gudang" pada "Stok Fisik
+       gudang" agar tidak bertentangan dengan "Stok Tersedia di
+       etalase terbarui otomatis".
+    i. Tabel alur baris 93: "Reservasi stok menjadi pengurangan Stok
+       Fisik saat Lunas" -> Stok Etalase.
+    j. FR-SCM-02 #1 (baris 676): Admin SCM mengisi "Stok Minimum" di
+       "halaman detail varian" -> acuan wajib adanya pemicu Atur Stok
+       Minimum di UI; dasar nilainya tetap menunggu konfirmasi §0.
+    k. FR-KTLG-02 #3 (baris 284): "Stok Habis (Stok Tersedia <= 0)"
+       cocok dengan usulan §3.3; FR-SCM-02 #3 (baris 678) "stok
+       mencapai 0" perlu diselaraskan.
+
+3.8 Temuan lain untuk dokumen kerja (bukan aturan Stok Etalase)
+    a. Dashboard: kartu ringkasan aman/menipis/habis dan daftar
+       Menunggu Stok Awal di SRS 817 / FR-DASH-02 (OPSIONAL) adalah
+       isi dashboard SCM (S-ADM-S-01), bukan FR-SCM-01. Jika tetap
+       dipakai di S-ADM-S-02, catat di SCREEN-SPECIFICATION §19 atau
+       hapus.
+    b. Gambar per varian: User Story FR-PROD-01 #3 (baris 218) dan
+       SRS 536/546 belum memuat "gambar" di tingkat varian (gambar
+       produk ada di #1, baris 216). Sinkronkan bila kolom Gambar di
+       S-ADM-E-02 dipertahankan.
+    c. Biaya cetak: tidak ada di SRS/User Story (FR-CDSN-01 #1 baris
+       314; FR-KTLG-01 #5 baris 268 "harga mulai dari varian
+       termurah"); lihat CATATAN-PERUBAHAN-SRS-BIAYA-CETAK.txt.
+    d. Draft: FR-CDSN-02 #9/#10 (baris 338-339) tidak menyebut
+       halaman /profile/drafts; sinkronkan dengan SCREEN-SPECIFICATION
+       §12 dan §24.4.
+
+---------------------------------------------------------------------
+4. DAMPAK KE LAYAR (FIGMA) - BELUM DIKERJAKAN
+---------------------------------------------------------------------
+4.1 S-ADM-E-02 Form Produk (3 frame: 13:45357, 13:48299, 13:46137)
+    [SELESAI 16 Des 2026]
+    - Header kolom varian "Stok (pcs)" -> "Stok Etalase" (10 px Bold
+      UPPER Muted, muat 72 px di kolom 95 px).
+    - Nilai stok (200/150/100) memakai warna input biasa (Text
+      #4A2F35) sehingga terbaca sebagai input; helper per baris
+      "Dikelola Admin SCM" -> "Maks. stok gudang".
+    - Helper section -> "Gambar, harga, berat, dan MOQ per varian.
+      Stok etalase maks. stok gudang."
+    - Checklist sidebar "Stok dikelola Admin SCM" -> "Stok etalase
+      sesuai stok gudang" (hijau) di form normal custom + jadi.
+    - Form Error Validasi (13:48299): baris 1 menampilkan error stok
+      "Melebihi stok gudang" (Danger #B42318) + border input Danger;
+      banner "Lengkapi Berat (gram), Harga Satuan, MOQ, dan Stok
+      Etalase tiap varian."; sidebar item merah "Stok etalase melebihi
+      stok gudang" dengan ikon alert; ringkasan "4 field varian belum
+      lengkap"; kotak status "Siap dipublikasikan" -> "Belum siap
+      dipublikasikan" + "Lengkapi field yang ditandai sebelum
+      menyimpan." (sebelumnya kontradiktif dengan error).
+    - Tinggi frame tidak berubah (2619 / 2711 / 2006).
+
+4.2 S-ADM-E-02 Daftar Produk (4 frame + Menu Terbuka)
+    [SELESAI 16 Des 2026 - teks stok saja]
+    - Subjudul "Atur katalog produk jadi, konfigurasi template
+      produk custom, stok, dan MOQ varian." -> "..., stok etalase,
+      dan MOQ varian." di 13:44583, 13:46917, 2013:2, 13:47987
+      (tetap 2 baris, tinggi 52 px).
+    - Header kolom "Total Stok" -> "Stok Etalase" di 13:44583,
+      13:46917, 2013:2 (73 px di sel 153 px). Nilai contoh
+      450/268/40/175/96 pcs dibiarkan.
+    - Kartu ringkasan + badge "Stok Menipis (< MOQ)" dan badge
+      "96 pcs · Menipis" TIDAK diubah karena dasar Stok Minimum
+      (total fisik vs gudang saja) belum dikonfirmasi.
+    - Catatan terpisah (belum diperbaiki): tabel Daftar Produk
+      996 px di dalam kontainer 646 px pada frame 768 px sehingga
+      kolom kanan terpotong; placeholder filter juga terpotong
+      vertikal. Bukan akibat perubahan stok ini.
+
+4.3 S-ADM-S-02 Stok Gudang (7 frame: 14:49133, 14:49927, 14:50816,
+    14:51804, 14:52705, 14:53002, 2015:2)
+    [SEBAGIAN 17 Des 2026 - Konten 14:49133, Penyesuaian Stok 14:49927,
+     Kartu Stok 14:50816 selesai; sisa 4 frame]
+    - 14:49133 Konten [SELESAI 17 Des 2026]: judul "Stok Gudang
+      Terintegrasi Etalase", 4 kartu ringkasan (Total Varian, Menunggu
+      Stok Awal, Stok Menipis, Stok Habis), tab "Semua Varian" /
+      "Varian Menunggu Stok Awal", tabel 8 kolom per varian 646x386 di
+      kontainer 646 (tidak terpotong; issues cek = 0), footer
+      "Menampilkan 1-5 dari 28 varian".
+      Koreksi 17 Des: header "Varian / SKU" + "Minimum" (kolom jadi
+      [149,56,52,66,60,63,94,106]), tombol aksi pill berborder -> Ghost
+      20 px, tab ke-2 "Varian Menunggu Stok Awal" (301 px). Catatan:
+      ikon sliders belum terdaftar di DESIGN-SYSTEM §13.
+    - 14:49927 Penyesuaian Stok [SELESAI 17 Des 2026]: modal diganti
+      jadi stock opname Stok Gudang: judul "Penyesuaian Stok · Paper Bag
+      Kraft Tali Pita"; ringkasan "Stok Gudang Sistem: 620 pcs" /
+      "Stok Minimum: 100 pcs"; field "Stok Aktual Fisik (pcs) *" =
+      602 + helper "Hanya Stok Gudang yang dikoreksi; Stok Etalase dan
+      reservasi tidak berubah."; kotak hasil "Stok Gudang Setelah
+      Opname: 602 pcs · Selisih: -18 pcs (Stok Aman)"; "Alasan
+      Penyesuaian *" wajib; tombol Batal / Simpan Penyesuaian. Fieldset
+      Jenis Mutasi lama dihapus. Modal 500x539 (turun dari 609).
+      Latar frame disinkronkan dengan salinan Konten baru + dropdown
+      state "Penyesuaian stok" (sebelumnya masih tabel Bahan Baku).
+    - 14:50816 Kartu Stok [SELESAI 17 Des 2026]: drawer kanan 560x723
+      dipertahankan; header "KARTU STOK · PBP-KC-S" / "Paper Bag Kraft
+      Tali Pita" / "Kraft Cokelat S · Gudang 620 · Etalase 200 pcs".
+      5 kartu mutasi (1 ditambah dari 4): Transfer ke Etalase 40 (12 Des
+      16.10), Barang Masuk +170 PO-2026-012 (12 Des 08.30), Transfer dari
+      Etalase 20 (11 Des 14.15), Transfer ke Etalase 60 (11 Des 10.40),
+      Penjualan Etalase -15 ORD-2204 (10 Des 09.10). Tiap kartu memuat
+      tipe, tanggal WIB, rincian + aktor, angka mutasi + satuan pcs, dan
+      baris stok "Gudang ... · Etalase ... · Reservasi 12 · Tersedia ..."
+      dengan rantai angka konsisten berakhir 620/200/12/188. Ikon tile
+      hijau/merah sesuai arah gudang; teks "Stok akhir" dan aktor Bahan
+      Baku dihapus. Latar frame disinkronkan dengan Konten baru +
+      dropdown state "Kartu stok". Tinggi konten 545 (5x105 + pad 20),
+      masih di dalam drawer 723 (126 + 545 = 671); 0 overflow.
+    - Sisa 4 frame: 14:51804 (ganti Tambah Bahan Baku -> Input Stok
+      Awal), 14:52705 Loading, 14:53002 Hasil Kosong, 2015:2 Menu
+      Terbuka.
+    - Catatan: Bahan Baku bukan entitas (SRS 764, 1016, AS-05, FR-SCM-01
+      #7); ganti modal 14:51804 dengan Input Stok Awal.
+
+4.4 Storefront S-KTLG-01 / S-KTLG-02 / S-CART / S-CKOT
+    - "Stok Tersedia" tetap dari etalase (Stok Etalase - Reservasi);
+      cek teks yang menyebut "stok gudang" atau "disiapkan".
+
+4.5 Traktir dokumen kerja repo setelah disetujui:
+    - SCREEN-SPECIFICATION.md §14 (baris 387, 391-400, 515),
+      §19 (505, 515-517), COMPONENT-SPECIFICATION, TRACEABILITY-MATRIX,
+      USER-FLOW (125, 127, 150-152), DESIGN-SYSTEM, PROMPT-LAYAR/
+      MASTER-PROMPT bila menyebut aturan stok.
+
+---------------------------------------------------------------------
+5. CHECKLIST SEBELUM REVISI DIANGGAP SELESAI
+---------------------------------------------------------------------
+[x] Audit ulang SRS v1.5 + User Story v1.1.4 (17 Des 2026):
+    tambahan §2.12, §3.7, §3.8 masuk catatan
+[ ] Konfirmasi dasar Stok Minimum (total fisik atau gudang saja)
+[ ] Putuskan apakah pengembalian stok pembatalan setelah Lunas masuk
+    etalase atau gudang (usulan: etalase)
+[x] Update SRS di Drive - TIDAK PERLU (keputusan pengguna: cukup .txt)
+[ ] Update User Story di Drive - TIDAK PERLU (keputusan pengguna:
+    cukup .txt); naikkan versi hanya bila suatu saat dokumen diubah
+[ ] Ekspor ulang references/srs.md dan references/user-story.md -
+    tidak perlu selama Drive tidak diubah
+[x] Ubah Figma S-ADM-E-02 form + daftar (3 form + 5 frame daftar
+    selesai; kartu Stok Menipis menunggu keputusan dasar stok)
+[ ] Ubah Figma S-ADM-S-02 + kartu stok
+[ ] Cek layar storefront/keranjang yang menyebut stok
+[ ] Sinkronkan dokumen kerja repo
