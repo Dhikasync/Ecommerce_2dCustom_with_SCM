@@ -33,7 +33,7 @@ class LoginTest extends TestCase
     {
         $this->get('/login')
             ->assertOk()
-            ->assertJson(['message' => 'Silakan login']);
+            ->assertViewIs('storefront.auth.login');
 
         $this->assertSame(url('/login'), route('login'));
         $this->assertSame(url('/login'), route('login.store'));

@@ -5,7 +5,67 @@
 @source '../**/*.blade.php';
 @source '../**/*.js';
 
+/*
+ * Token desain Toko Nichibag - DESIGN-SYSTEM.md bagian 11.
+ * Satu-satunya tempat nilai warna, font, radius, dan shadow ditulis.
+ * View Blade memakai kelas Tailwind (bg-maroon, rounded-card, ...), bukan hex.
+ */
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
+    --color-maroon: #7b1c2e;
+    --color-maroon-hover: #94283d;
+    --color-maroon-deep: #3b0a16;
+    --color-rose: #c77d8a;
+    --color-blush: #f7e3e5;
+    --color-blush-light: #fcf1f2;
+    --color-ivory: #fff9f5;
+    --color-white: #ffffff;
+    --color-border: #eadfdb;
+    --color-gold: #c8a36a;
+    --color-text: #4a2f35;
+    --color-text-muted: #8a7075;
+    --color-success: #5f8a6e;
+    --color-warning: #c98a1b;
+    --color-danger: #b42318;
+    --color-info: #5b7fa3;
+
+    --font-heading: 'Fraunces', ui-serif, Georgia, serif;
+    --font-body: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+    --font-accent: 'Caveat', cursive;
+    --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+
+    --radius-sm: 8px;
+    --radius-input: 12px;
+    --radius-card: 20px;
+    --radius-lg: 24px;
+    --radius-pill: 999px;
+
+    --shadow-card: 0 4px 24px rgba(59, 10, 22, 0.06);
+    --shadow-card-hover: 0 8px 32px rgba(59, 10, 22, 0.10);
+}
+
+@layer base {
+    body {
+        background-color: var(--color-ivory);
+        color: var(--color-text);
+        font-family: var(--font-body);
+        -webkit-font-smoothing: antialiased;
+    }
+
+    /* ACCESSIBILITY.md: focus ring Maroon 2 px, offset 2 px, di semua elemen interaktif. */
+    :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+        outline: 2px solid var(--color-maroon);
+        outline-offset: 2px;
+    }
+}
+
+/* ACCESSIBILITY.md: hormati prefers-reduced-motion. */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
 }

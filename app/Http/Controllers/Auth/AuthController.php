@@ -132,12 +132,10 @@ class AuthController extends Controller
         ]);
     }
 
-    /** FR-AUTH-01 #1/#4, FR-AUTH-03 #1. */
+    /** S-AUTH-01: halaman Login User (storefront, split hero). */
     public function showLogin()
     {
-        return response()->json([
-            'message' => 'Silakan login',
-        ]);
+        return view('storefront.auth.login');
     }
 
     /**
