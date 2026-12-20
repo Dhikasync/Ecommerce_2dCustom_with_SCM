@@ -1,9 +1,11 @@
 import {
     ArrowLeft,
     CircleAlert,
+    CircleCheck,
     createIcons,
     Eye,
     EyeOff,
+    Info,
     LoaderCircle,
     LogIn,
     Mail,
@@ -24,8 +26,10 @@ import {
 const daftarIkon = {
     ArrowLeft,
     CircleAlert,
+    CircleCheck,
     Eye,
     EyeOff,
+    Info,
     LoaderCircle,
     LogIn,
     Mail,

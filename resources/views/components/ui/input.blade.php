@@ -35,10 +35,13 @@
         <p id="{{ $id }}-hint" class="mt-1.5 text-sm text-text-muted">{{ $hint }}</p>
     @endif
 
-    @if ($error)
-        <p id="{{ $id }}-error" class="mt-1.5 flex items-start gap-1.5 text-sm text-danger">
-            <i data-lucide="circle-alert" class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true"></i>
-            <span>{{ $error }}</span>
-        </p>
-    @endif
+    <p
+        id="{{ $id }}-error"
+        data-field-error="{{ $name }}"
+        @if (! $error) hidden @endif
+        class="mt-1.5 flex items-start gap-1.5 text-sm text-danger"
+    >
+        <i data-lucide="circle-alert" class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true"></i>
+        <span data-field-error-message>{{ $error }}</span>
+    </p>
 </div>

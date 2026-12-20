@@ -61,15 +61,25 @@ return Application::configure(basePath: dirname(__DIR__))
         // handler ini Laravel membalas halaman HTML 403, bukan JSON.
         $exceptions->render(function (InvalidSignatureException $e, Request $request) {
             $expires = (int) $request->query('expires', 0);
+            $kedaluwarsa = $expires > 0 && $expires < now()->getTimestamp();
+            $pesan = $kedaluwarsa
+                ? 'Tautan verifikasi sudah kedaluwarsa'
+                : 'Tautan verifikasi tidak valid';
 
-            if ($expires > 0 && $expires < now()->getTimestamp()) {
+            // Tautan verifikasi dibuka langsung dari email di browser: arahkan
+            // ke halaman Login dengan pesan, bukan JSON mentah.
+            if ($request->routeIs('verification.verify')) {
+                return redirect()->route('login')->with('error', $pesan);
+            }
+
+            if ($kedaluwarsa) {
                 return response()->json([
-                    'message' => 'Tautan verifikasi sudah kedaluwarsa',
+                    'message' => $pesan,
                     'can_resend' => true,
                 ], 403);
             }
 
-            return response()->json(['message' => 'Tautan verifikasi tidak valid'], 403);
+            return response()->json(['message' => $pesan], 403);
         });
 
         // NFR-LOC-01: middleware `throttle` melempar pesan Inggris

@@ -1,4 +1,4 @@
-@props(['variant' => 'primary', 'icon' => null, 'type' => 'submit'])
+@props(['variant' => 'primary', 'icon' => null, 'type' => 'submit', 'loadingLabel' => null])
 
 @php
     $varian = [
@@ -13,9 +13,19 @@
     type="{{ $type }}"
     {{ $attributes->merge(['class' => "inline-flex h-12 min-h-[44px] w-full items-center justify-center gap-2 rounded-pill px-6 text-base font-medium transition-colors duration-200 ease-out disabled:cursor-not-allowed disabled:bg-border disabled:text-text-muted {$varian}"]) }}
 >
-    @if ($icon)
-        <i data-lucide="{{ $icon }}" class="h-4 w-4 shrink-0" aria-hidden="true"></i>
-    @endif
+    <span data-button-idle class="inline-flex items-center justify-center gap-2">
+        @if ($icon)
+            <i data-lucide="{{ $icon }}" class="h-4 w-4 shrink-0" aria-hidden="true"></i>
+        @endif
 
-    {{ $slot }}
+        <span data-button-label>{{ $slot }}</span>
+    </span>
+
+    @if ($loadingLabel)
+        {{-- INTERACTION-GUIDELINES bagian 5: tombol memproses nonaktif, label `Memproses...` + loader-circle. --}}
+        <span data-button-loading hidden class="inline-flex items-center justify-center gap-2">
+            <i data-lucide="loader-circle" class="h-4 w-4 shrink-0 animate-spin" aria-hidden="true"></i>
+            {{ $loadingLabel }}
+        </span>
+    @endif
 </button>
