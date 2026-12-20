@@ -4,13 +4,10 @@ namespace App\Services\Profil;
 
 use Illuminate\Support\Facades\Cache;
 
-/**
- * FR-PROF-01 #4/#5, srs.md:174: lokasi harus dari hasil pencarian, tetapi cari
- * dan simpan beda permintaan. Cache, bukan tabel: SRS tak punya tabel lokasi.
- */
+/** FR-PROF-01 #4/#5: lokasi harus berasal dari pencarian; disimpan di cache karena SRS tidak punya tabel lokasi. */
 class LokasiDitawarkan
 {
-    /** Dokumen tidak mengatur masanya; 24 jam cukup untuk satu sesi isi alamat. */
+    /** Dokumen tidak mengatur masanya; 24 jam cukup untuk satu sesi pengisian alamat. */
     private const MASA_BERLAKU_DETIK = 24 * 60 * 60;
 
     private const AWALAN = 'lokasi-ditawarkan:';
@@ -29,7 +26,7 @@ class LokasiDitawarkan
         }
     }
 
-    /** Null bila kode tidak pernah ditawarkan atau tawarannya sudah lewat. */
+    /** Null bila kode tidak pernah ditawarkan atau tawarannya sudah kedaluwarsa. */
     public function label(string $kodeLokasi): ?string
     {
         $label = Cache::get(self::AWALAN.$kodeLokasi);

@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class Address extends Model
 {
-    /** FR-PROF-01. `label_lokasi` disalin ke pesanan saat checkout. */
+    /** FR-PROF-01: `label_lokasi` disalin ke pesanan saat checkout. */
     protected $fillable = [
         'user_id',
         'nama_penerima',
@@ -28,13 +28,13 @@ class Address extends Model
         return $this->belongsTo(User::class);
     }
 
-    /** `Order` diimpor dari App\Models; tanpa itu relasi menunjuk namespace salah. */
+    /** `Order` diimpor eksplisit; tanpa itu relasi menunjuk namespace yang salah. */
     public function orders()
     {
         return $this->hasMany(Order::class);
     }
 
-    /** Kolom eksplisit supaya bentuk JSON sama di GET /profil dan GET /profil/alamat. */
+    /** Kolom eksplisit agar bentuk JSON sama di GET /profil dan GET /profil/alamat. */
     public function ringkas(): array
     {
         return [

@@ -6,7 +6,7 @@ use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-/** FR-AUTH-01 #7: menolak akses lintas role, mis. `role:admin_ecommerce,admin_scm`. */
+/** FR-AUTH-01 #7 */
 class EnsureUserHasRole
 {
     public function handle(Request $request, Closure $next, string ...$roles): Response

@@ -7,10 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
-/**
- * FR-AUTH-01: `is_aktif` hanya diperiksa saat login, jadi tanpa middleware ini
- * akun nonaktif tetap memakai sesinya. Dipasang setelah `auth`, sebelum `role`.
- */
+/** FR-AUTH-01: akun yang dinonaktifkan tidak boleh melanjutkan sesinya. */
 class EnsureUserIsActive
 {
     public function handle(Request $request, Closure $next): Response
@@ -24,7 +21,6 @@ class EnsureUserIsActive
         }
 
         if (! $user->is_aktif) {
-            // Sesi dibuang, bukan hanya request ini yang ditolak.
             Auth::logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();

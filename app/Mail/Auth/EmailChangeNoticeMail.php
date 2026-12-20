@@ -7,7 +7,7 @@ use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 
-/** FR-AUTH-06 #7: pengaman, agar pemilik akun tahu bila perubahan diajukan orang lain. */
+/** FR-AUTH-06 #7: pemberitahuan ke email lama saat perubahan email diajukan. */
 class EmailChangeNoticeMail extends Mailable
 {
     public function __construct(public User $user, public string $emailBaru) {}
@@ -21,7 +21,6 @@ class EmailChangeNoticeMail extends Mailable
 
     public function content(): Content
     {
-        // Alamat email berasal dari input User, jadi di-escape sebelum masuk HTML.
         $emailBaru = e($this->emailBaru);
 
         return new Content(

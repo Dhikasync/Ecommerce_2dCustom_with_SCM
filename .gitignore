@@ -10,6 +10,8 @@
 /.nova
 /.opencode
 /.phpunit.cache
+/.ua
+/.understand-anything
 /.vscode
 /.zed
 /auth.json

@@ -5,10 +5,7 @@ namespace App\Rules;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 
-/**
- * FR-PROF-01 #3. Format `+62` + 9-12 angka adalah keputusan proyek karena
- * dokumen tidak menetapkan format; nomor "08..." ditolak, bukan diubah.
- */
+/** FR-PROF-01 #3; format `+62` adalah keputusan proyek karena dokumen tidak menetapkannya. */
 class NomorTelepon implements ValidationRule
 {
     public const PESAN = 'Format nomor telepon tidak valid';

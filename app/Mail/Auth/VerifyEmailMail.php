@@ -8,15 +8,12 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Support\Facades\URL;
 
-/**
- * FR-AUTH-06 #1/#5. Token asli hanya ada di objek ini dan tautan email;
- * kolom `email_verification_token` menyimpan hash-nya.
- */
+/** FR-AUTH-06 #1/#5 */
 class VerifyEmailMail extends Mailable
 {
     public function __construct(public User $user, public string $token) {}
 
-    /** Tautan 24 jam: id + hash email + token, ditandatangani APP_KEY. */
+    /** Tautan 24 jam bertanda tangan APP_KEY. */
     public static function urlFor(User $user, string $token): string
     {
         return URL::temporarySignedRoute(
