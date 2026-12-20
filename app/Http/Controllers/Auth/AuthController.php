@@ -8,6 +8,7 @@ use App\Models\Auth\User;
 use App\Rules\NomorTelepon;
 use App\Support\BatasPermintaan;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
@@ -78,7 +79,7 @@ class AuthController extends Controller
         }
 
         if ($user->hasVerifiedEmail()) {
-            return $this->keLogin('Email sudah diverifikasi, silakan login');
+            return redirect()->route('login')->with('status', 'Email sudah diverifikasi, silakan login');
         }
 
         $token = (string) $request->query('token', '');
@@ -92,15 +93,13 @@ class AuthController extends Controller
             'email_verification_token' => null,
         ])->save();
 
-        return $this->keLogin('Email berhasil diverifikasi, silakan login');
+        return redirect()->route('login')->with('status', 'Email berhasil diverifikasi, silakan login');
     }
 
-    /** FR-AUTH-06 #1/#3 */
+    /** S-AUTH-01: halaman Cek Email Anda (storefront). */
     public function notice()
     {
-        return response()->json([
-            'message' => 'Cek email Anda',
-        ]);
+        return view('storefront.auth.verify-email');
     }
 
     /** FR-AUTH-06 #5/#6: balasan selalu generik agar email terdaftar tidak terbuka. */
@@ -135,6 +134,12 @@ class AuthController extends Controller
     public function showLogin()
     {
         return view('storefront.auth.login');
+    }
+
+    /** S-AUTH-01: halaman Register (storefront, split hero). */
+    public function showRegister()
+    {
+        return view('storefront.auth.register');
     }
 
     /** FR-AUTH-01 #2/#3/#6, FR-AUTH-03 #1-#4: kredensial salah, email tidak terdaftar, dan akun nonaktif dijawab sama. */
@@ -209,6 +214,12 @@ class AuthController extends Controller
     }
 
     /** FR-AUTH-04 #1/#2 */
+    /** S-AUTH-01: halaman Lupa Password (storefront). */
+    public function showForgot()
+    {
+        return view('storefront.auth.forgot-password');
+    }
+
     public function forgotPassword(Request $request)
     {
         $this->normalisasiEmail($request);
@@ -233,11 +244,10 @@ class AuthController extends Controller
         ]);
     }
 
-    /** FR-AUTH-04 #3 */
+    /** FR-AUTH-04 #3; S-AUTH-01: halaman Atur Ulang Password (storefront). */
     public function showReset(Request $request, string $token)
     {
-        return response()->json([
-            'message' => 'Silakan masukkan password baru',
+        return view('storefront.auth.reset-password', [
             'token' => $token,
             'email' => $request->query('email'),
         ]);
@@ -300,9 +310,9 @@ class AuthController extends Controller
     }
 
     /** Hash email salah dan token salah dijawab sama persis. */
-    private function tautanVerifikasiTidakValid(): JsonResponse
+    private function tautanVerifikasiTidakValid(): RedirectResponse
     {
-        return response()->json(['message' => self::PESAN_TAUTAN_VERIFIKASI_TIDAK_VALID], 403);
+        return redirect()->route('login')->with('error', self::PESAN_TAUTAN_VERIFIKASI_TIDAK_VALID);
     }
 
     /** Token tidak dikenal dan token sudah dipakai dijawab sama. */

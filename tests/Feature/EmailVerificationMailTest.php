@@ -53,7 +53,7 @@ class EmailVerificationMailTest extends TestCase
             return true;
         });
 
-        $this->get($url)->assertOk();
+        $this->get($url)->assertRedirect(route('login'));
 
         $this->assertNotNull($user->fresh()->email_verified_at);
     }
@@ -78,7 +78,7 @@ class EmailVerificationMailTest extends TestCase
         $this->assertNotSame(hash('sha256', $tokenLama), $user->fresh()->email_verification_token);
 
         $this->get($urlLama)
-            ->assertStatus(403)
-            ->assertJson(['message' => 'Tautan verifikasi tidak valid']);
+            ->assertRedirect(route('login'))
+            ->assertSessionHas('error', 'Tautan verifikasi tidak valid');
     }
 }

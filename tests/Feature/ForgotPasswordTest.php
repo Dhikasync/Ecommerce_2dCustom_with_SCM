@@ -106,10 +106,9 @@ class ForgotPasswordTest extends TestCase
     {
         $this->get('/reset-password/token-uji?email=budi%40example.test')
             ->assertOk()
-            ->assertJson([
-                'message' => 'Silakan masukkan password baru',
-                'token' => 'token-uji',
-                'email' => 'budi@example.test',
-            ]);
+            ->assertViewIs('storefront.auth.reset-password')
+            ->assertSee('Atur Ulang Password')
+            ->assertSee('value="token-uji"', false)
+            ->assertSee('value="budi@example.test"', false);
     }
 }

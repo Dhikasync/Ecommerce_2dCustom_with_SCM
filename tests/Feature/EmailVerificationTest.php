@@ -37,8 +37,8 @@ class EmailVerificationTest extends TestCase
 
         $response = $this->get($this->verificationUrl($user));
 
-        $response->assertOk();
-        $response->assertJson(['message' => 'Email berhasil diverifikasi, silakan login']);
+        $response->assertRedirect(route('login'));
+        $response->assertSessionHas('status', 'Email berhasil diverifikasi, silakan login');
 
         $user->refresh();
 
@@ -53,7 +53,7 @@ class EmailVerificationTest extends TestCase
         $this->assertSame(hash('sha256', self::TOKEN), $user->email_verification_token);
         $this->assertNotSame(self::TOKEN, $user->email_verification_token);
 
-        $this->get($this->verificationUrl($user))->assertOk();
+        $this->get($this->verificationUrl($user))->assertRedirect(route('login'));
     }
 
     public function test_tautan_kedaluwarsa_ditolak_dengan_pesan_khusus(): void
@@ -68,11 +68,8 @@ class EmailVerificationTest extends TestCase
 
         $response = $this->get($url);
 
-        $response->assertStatus(403);
-        $response->assertJson([
-            'message' => 'Tautan verifikasi sudah kedaluwarsa',
-            'can_resend' => true,
-        ]);
+        $response->assertRedirect(route('login'));
+        $response->assertSessionHas('error', 'Tautan verifikasi sudah kedaluwarsa');
 
         $this->assertNull($user->fresh()->email_verified_at);
     }
@@ -86,8 +83,8 @@ class EmailVerificationTest extends TestCase
 
         $response = $this->get($url);
 
-        $response->assertStatus(403);
-        $response->assertJson(['message' => 'Tautan verifikasi tidak valid']);
+        $response->assertRedirect(route('login'));
+        $response->assertSessionHas('error', 'Tautan verifikasi tidak valid');
 
         $this->assertNull($user->fresh()->email_verified_at);
     }
@@ -98,8 +95,8 @@ class EmailVerificationTest extends TestCase
 
         $response = $this->get($this->verificationUrl($user, str_repeat('b', 64)));
 
-        $response->assertStatus(403);
-        $response->assertJson(['message' => 'Tautan verifikasi tidak valid']);
+        $response->assertRedirect(route('login'));
+        $response->assertSessionHas('error', 'Tautan verifikasi tidak valid');
 
         $this->assertNull($user->fresh()->email_verified_at);
     }
@@ -116,8 +113,8 @@ class EmailVerificationTest extends TestCase
 
         $response = $this->get($url);
 
-        $response->assertStatus(403);
-        $response->assertJson(['message' => 'Tautan verifikasi tidak valid']);
+        $response->assertRedirect(route('login'));
+        $response->assertSessionHas('error', 'Tautan verifikasi tidak valid');
 
         $this->assertNull($user->fresh()->email_verified_at);
     }
@@ -132,8 +129,8 @@ class EmailVerificationTest extends TestCase
 
         $response = $this->get($url);
 
-        $response->assertStatus(403);
-        $response->assertJson(['message' => 'Tautan verifikasi tidak valid']);
+        $response->assertRedirect(route('login'));
+        $response->assertSessionHas('error', 'Tautan verifikasi tidak valid');
     }
 
     public function test_tautan_hanya_dapat_dipakai_sekali(): void
@@ -141,13 +138,31 @@ class EmailVerificationTest extends TestCase
         $user = $this->unverifiedUser();
         $url = $this->verificationUrl($user);
 
-        $this->get($url)->assertOk();
+        $this->get($url)->assertRedirect(route('login'));
 
         $this->get($url)
-            ->assertOk()
-            ->assertJson(['message' => 'Email sudah diverifikasi, silakan login']);
+            ->assertRedirect(route('login'))
+            ->assertSessionHas('status', 'Email sudah diverifikasi, silakan login');
 
         $this->assertNull($user->fresh()->email_verification_token);
+    }
+
+    public function test_halaman_login_menampilkan_pesan_verifikasi_berhasil(): void
+    {
+        $this->withSession(['status' => 'Email berhasil diverifikasi, silakan login'])
+            ->get('/login')
+            ->assertOk()
+            ->assertSee('Email berhasil diverifikasi, silakan login')
+            ->assertSee('border-success', false);
+    }
+
+    public function test_halaman_login_menampilkan_pesan_verifikasi_gagal(): void
+    {
+        $this->withSession(['error' => 'Tautan verifikasi tidak valid'])
+            ->get('/login')
+            ->assertOk()
+            ->assertSee('Tautan verifikasi tidak valid')
+            ->assertSee('border-danger', false);
     }
 
     /** NFR-SEC-04: hash token tidak boleh ikut keluar saat model diserialisasi. */

@@ -19,7 +19,8 @@ class ResendVerificationTest extends TestCase
     {
         $this->get('/email/verify')
             ->assertOk()
-            ->assertJson(['message' => 'Cek email Anda']);
+            ->assertViewIs('storefront.auth.verify-email')
+            ->assertSee('Cek Email Anda');
 
         $this->assertSame(url('/email/verify'), route('verification.notice'));
     }
@@ -48,8 +49,8 @@ class ResendVerificationTest extends TestCase
         $this->assertNotSame(hash('sha256', str_repeat('a', 64)), $user->fresh()->email_verification_token);
 
         $this->get($urlLama)
-            ->assertStatus(403)
-            ->assertJson(['message' => 'Tautan verifikasi tidak valid']);
+            ->assertRedirect(route('login'))
+            ->assertSessionHas('error', 'Tautan verifikasi tidak valid');
     }
 
     public function test_email_tidak_terdaftar_tetap_dibalas_pesan_generik(): void
