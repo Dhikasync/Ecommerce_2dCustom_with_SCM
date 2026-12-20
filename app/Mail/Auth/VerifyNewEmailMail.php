@@ -8,10 +8,7 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Support\Facades\URL;
 
-/**
- * FR-AUTH-06 #7, FR-PROF-01 #8. Hash yang ditandatangani `pending_email`, bukan
- * email aktif; kalau email lama, tautan tetap sah setelah email berubah.
- */
+/** FR-AUTH-06 #7, FR-PROF-01 #8: yang ditandatangani `pending_email`, bukan email aktif. */
 class VerifyNewEmailMail extends Mailable
 {
     public function __construct(public User $user, public string $token) {}

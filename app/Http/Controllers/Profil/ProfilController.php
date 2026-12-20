@@ -12,10 +12,7 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
-/**
- * FR-PROF-01 #1-#3, #8-#10, UC-06. Email dan password punya endpoint sendiri:
- * menerimanya di ubah profil membuat perubahan sensitif tanpa verifikasi.
- */
+/** FR-PROF-01 #1-#3, #8-#10, UC-06: email dan password punya endpoint sendiri karena perubahannya butuh verifikasi. */
 class ProfilController extends Controller
 {
     private const PESAN_NAMA_WAJIB = 'Nama wajib diisi';
@@ -24,10 +21,7 @@ class ProfilController extends Controller
 
     private const PESAN_EMAIL_TERPAKAI = 'Email sudah digunakan';
 
-    /**
-     * Hanya field yang disebut User Story #1. `pending_email` ditambahkan di
-     * luar dokumen supaya User tahu ada perubahan email yang belum dikonfirmasi.
-     */
+    /** FR-PROF-01 #1; `pending_email` tambahan di luar dokumen agar perubahan tertunda terlihat. */
     public function tampil(Request $request): JsonResponse
     {
         return response()->json([
@@ -35,7 +29,7 @@ class ProfilController extends Controller
         ]);
     }
 
-    /** FR-PROF-01 #2, #3, #10. */
+    /** FR-PROF-01 #2, #3, #10 */
     public function ubah(Request $request): JsonResponse
     {
         $nama = $request->input('name');
@@ -46,8 +40,7 @@ class ProfilController extends Controller
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            // `sometimes`: form yang hanya mengirim nama tidak menghapus nomor
-            // telepon. Kirim null eksplisit untuk mengosongkannya (srs.md:808).
+            // `sometimes`: form yang hanya mengirim nama tidak menghapus nomor telepon; kirim null untuk mengosongkannya.
             'no_hp' => ['sometimes', 'nullable', new NomorTelepon],
         ], [
             'name.required' => self::PESAN_NAMA_WAJIB,
@@ -56,7 +49,7 @@ class ProfilController extends Controller
 
         $user = $request->user();
 
-        // Lewat model, bukan query builder, supaya cast dan mutator tetap berlaku.
+        // Lewat model agar cast dan mutator tetap berlaku.
         $user->update($data);
 
         return response()->json([
@@ -65,10 +58,7 @@ class ProfilController extends Controller
         ]);
     }
 
-    /**
-     * FR-PROF-01 #9. `AuthenticateSession` memutus sesi lain karena salinan
-     * hash password per sesi tidak cocok lagi setelah hash database berubah.
-     */
+    /** FR-PROF-01 #9: `AuthenticateSession` memutus sesi lain setelah hash password berubah. */
     public function ubahPassword(Request $request): JsonResponse
     {
         $data = $request->validate([
@@ -89,9 +79,7 @@ class ProfilController extends Controller
             ]);
         }
 
-        // Password dikirim apa adanya: cast `hashed` yang meng-hash sekali
-        // (NFR-SEC-01). `remember_token` diganti agar cookie "ingat saya" di
-        // perangkat lain tidak berlaku lagi.
+        // Password dikirim apa adanya; cast `hashed` yang meng-hash sekali (NFR-SEC-01). `remember_token` diganti agar cookie "ingat saya" di perangkat lain mati.
         $user->forceFill([
             'password' => $data['password'],
             'remember_token' => Str::random(60),
@@ -102,10 +90,7 @@ class ProfilController extends Controller
         ]);
     }
 
-    /**
-     * FR-PROF-01 #8 + FR-AUTH-06 #7: email akun belum berubah di sini. Email
-     * baru disimpan sebagai `pending_email` dan tautan dikirim ke alamat itu.
-     */
+    /** FR-PROF-01 #8, FR-AUTH-06 #7: email baru hanya disimpan sebagai `pending_email` sampai dikonfirmasi. */
     public function ajukanEmail(Request $request): JsonResponse
     {
         $email = $request->input('email');
@@ -117,8 +102,7 @@ class ProfilController extends Controller
         $user = $request->user();
 
         $data = $request->validate([
-            // Email milik sendiri tidak dianggap "sudah dipakai"; tanpa ignore,
-            // kasus "email sama dengan email saat ini" mendapat pesan yang salah.
+            // Email milik sendiri tidak dianggap terpakai, agar pesan "email sudah digunakan" tidak salah muncul.
             'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->getKey())],
         ], [
             'email.required' => 'Email wajib diisi',
@@ -134,8 +118,7 @@ class ProfilController extends Controller
 
         $token = $user->ajukanPerubahanEmail($data['email']);
 
-        // Dikirim langsung, bukan defer(): yang meminta User yang sudah login,
-        // dan pesan "Email sudah digunakan" memang sudah terbuka (FR-AUTH-02 #2).
+        // Dikirim langsung, bukan `defer()`: pesan "email sudah digunakan" memang sudah terbuka (FR-AUTH-02 #2).
         $user->kirimTautanPerubahanEmail($token);
 
         return response()->json([
@@ -144,10 +127,7 @@ class ProfilController extends Controller
         ]);
     }
 
-    /**
-     * FR-AUTH-06 #7. Tanpa `auth`: tautan dibuka dari aplikasi email. Keamanan
-     * bertumpu pada tanda tangan URL (24 jam) + hash token.
-     */
+    /** FR-AUTH-06 #7: tanpa `auth`, keamanan bertumpu pada tanda tangan URL dan hash token. */
     public function konfirmasiEmail(Request $request, string $id, string $hash): JsonResponse
     {
         $user = User::find($id);
@@ -162,14 +142,14 @@ class ProfilController extends Controller
             return response()->json(['message' => 'Tautan konfirmasi tidak valid'], 403);
         }
 
-        // Alamat baru bisa saja dipakai akun lain setelah permintaan dibuat.
+        // Alamat baru bisa saja sudah dipakai akun lain setelah permintaan dibuat.
         if (User::where('email', $user->pending_email)->whereKeyNot($user->getKey())->exists()) {
             return response()->json(['message' => self::PESAN_EMAIL_TERPAKAI], 409);
         }
 
         $user->forceFill([
             'email' => $user->pending_email,
-            // Email baru terbukti milik User karena tautannya sampai.
+            // Tautan sampai ke alamat baru, jadi alamat itu terbukti milik User.
             'email_verified_at' => now(),
             'pending_email' => null,
             'pending_email_token' => null,
@@ -182,20 +162,15 @@ class ProfilController extends Controller
         ]);
     }
 
-    /**
-     * @return array<string, mixed>
-     */
     private function dataProfil(User $user): array
     {
         return [
             'name' => $user->name,
             'email' => $user->email,
             'no_hp' => $user->no_hp,
-            // FR-PROF-01 #1 "foto profil jika ada": belum ada jalur unggah
-            // karena dokumen tidak memuat skenarionya.
+            // FR-PROF-01 #1 "jika ada"; belum ada jalur unggah karena dokumen tidak memuat skenarionya.
             'foto_profil' => $user->foto_profil,
             'pending_email' => $user->pending_email,
-            // srs.md:375: profil juga menampilkan daftar alamat, utama lebih dulu.
             'alamat' => $user->addresses()
                 ->orderByDesc('is_utama')
                 ->orderBy('id')

@@ -27,7 +27,7 @@ class User extends Authenticatable implements MustVerifyEmail
     /** @use HasFactory<UserFactory> */
     use HasFactory;
 
-    /** `role` bisa diisi massal; pembatasannya di controller (FR-AUTH-01 #7). */
+    /** `role` boleh diisi massal; pembatasannya ada di controller (FR-AUTH-01 #7). */
     protected $fillable = [
         'name',
         'email',
@@ -51,7 +51,6 @@ class User extends Authenticatable implements MustVerifyEmail
         'is_aktif' => 'boolean',
     ];
 
-    /** Email tidak membedakan huruf besar/kecil, jadi disamakan agar unique tidak bentrok. */
     protected function email(): Attribute
     {
         return Attribute::make(
@@ -59,7 +58,6 @@ class User extends Authenticatable implements MustVerifyEmail
         );
     }
 
-    /** Sama seperti `email`, supaya pengecekan "sudah dipakai" konsisten. */
     protected function pendingEmail(): Attribute
     {
         return Attribute::make(
@@ -68,8 +66,7 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
-     * FR-AUTH-06 #7, FR-PROF-01 #8: email lama tetap berlaku sampai konfirmasi.
-     * Yang disimpan hanya hash token; token baru membatalkan tautan lama.
+     * FR-AUTH-06 #7, FR-PROF-01 #8
      *
      * @return string token asli, untuk dikirim lewat email
      */
@@ -85,14 +82,14 @@ class User extends Authenticatable implements MustVerifyEmail
         return $token;
     }
 
-    /** Tautan ke email baru + pemberitahuan ke email lama (FR-AUTH-06 #7). */
+    /** FR-AUTH-06 #7 */
     public function kirimTautanPerubahanEmail(string $token): void
     {
         Mail::to((string) $this->pending_email)->send(new VerifyNewEmailMail($this, $token));
         Mail::to($this->email)->send(new EmailChangeNoticeMail($this, (string) $this->pending_email));
     }
 
-    /** FR-AUTH-06 #5: hanya hash token yang disimpan, token asli hanya di email. */
+    /** FR-AUTH-06 #5: hanya hash token yang disimpan, token asli hanya ada di email. */
     public function sendEmailVerificationNotification()
     {
         $token = Str::random(64);
@@ -102,7 +99,7 @@ class User extends Authenticatable implements MustVerifyEmail
         Mail::to($this->email)->send(new VerifyEmailMail($this, $token));
     }
 
-    /** FR-AUTH-01 #7. */
+    /** FR-AUTH-01 #7 */
     public function hasRole(string ...$roles): bool
     {
         return in_array($this->role, $roles, true);
@@ -113,7 +110,7 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(Design::class);
     }
 
-    /** FR-CART-01: satu User satu keranjang. */
+    /** FR-CART-01 */
     public function cart()
     {
         return $this->hasOne(Cart::class);
@@ -134,7 +131,7 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(Review::class);
     }
 
-    /** Notifikasi in-app; trait Notifiable tidak dipakai karena skemanya berbeda. */
+    /** Notifikasi in-app; trait `Notifiable` tidak dipakai karena skemanya berbeda. */
     public function appNotifications()
     {
         return $this->hasMany(Notification::class);
@@ -145,19 +142,19 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(DesignRevision::class, 'divalidasi_oleh');
     }
 
-    /** FR-ORDR-02 #2: permohonan pembatalan yang diajukan User. */
+    /** FR-ORDR-02 #2 */
     public function cancellationRequests()
     {
         return $this->hasMany(CancellationRequest::class);
     }
 
-    /** FR-ORDR-06 #2/#3: permohonan yang diputuskan Admin. */
+    /** FR-ORDR-06 #2/#3 */
     public function decidedCancellationRequests()
     {
         return $this->hasMany(CancellationRequest::class, 'diputuskan_oleh');
     }
 
-    /** NFR-SEC-07. */
+    /** NFR-SEC-07 */
     public function auditLogs()
     {
         return $this->hasMany(AuditLog::class);

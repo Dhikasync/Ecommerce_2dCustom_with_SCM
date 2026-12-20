@@ -9,10 +9,7 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
-/**
- * SI-02: satu-satunya pintu aplikasi ke API RajaOngkir; kunci hanya di server.
- * Batas waktu bukan aturan dokumen, dipilih di sini agar mudah diubah.
- */
+/** SI-02: satu-satunya pintu aplikasi ke API RajaOngkir; kunci hanya ada di server. */
 class RajaOngkir
 {
     private const BATAS_WAKTU_DETIK = 8;
@@ -31,8 +28,7 @@ class RajaOngkir
     ) {}
 
     /**
-     * FR-PROF-01 #4, UC-08. Format RajaOngkir (`id`, `label`) dipetakan ke
-     * nama kolom aplikasi.
+     * FR-PROF-01 #4, UC-08
      *
      * @return list<array{kode_lokasi: string, label_lokasi: string}>
      *
@@ -64,8 +60,7 @@ class RajaOngkir
     }
 
     /**
-     * FR-CKOT-01 #3, UC-27. Tarif hanya bisa dihitung per rute, jadi daftar
-     * `service` yang dikembalikan API adalah satu-satunya sumber layanan.
+     * FR-CKOT-01 #3, UC-27
      *
      * @return list<array{kode_kurir: string, nama_kurir: string, layanan: string, deskripsi: string, biaya: int, etd: string}>
      *
@@ -90,15 +85,14 @@ class RajaOngkir
                 throw new RajaOngkirException('Bentuk data tarif tidak dikenali');
             }
 
-            // Respons pihak ketiga adalah input tidak tepercaya: angkanya menjadi
-            // `orders.ongkir`, jadi bentuk dan nilainya diperiksa sebelum dipakai.
+            // Respons pihak ketiga adalah input tidak tepercaya: angkanya menjadi `orders.ongkir`, jadi bentuk dan nilainya diperiksa.
             $biaya = $baris['cost'];
 
             if (! is_int($biaya) && ! (is_string($biaya) && ctype_digit($biaya))) {
                 throw new RajaOngkirException('Bentuk data tarif tidak dikenali');
             }
 
-            // srs.md:520: ongkir tidak boleh diam-diam menjadi Rp 0.
+            // Ongkir tidak boleh diam-diam menjadi Rp 0.
             if ((int) $biaya <= 0) {
                 throw new RajaOngkirException('Tarif tidak wajar');
             }
@@ -116,7 +110,7 @@ class RajaOngkir
         return $hasil;
     }
 
-    /** FR-ORDR-04 #3: status + manifest AWB; tidak ada URL dari endpoint ini. */
+    /** FR-ORDR-04 #3 */
     public function lacakWaybill(string $awb, string $kurir, string $lastPhone): array
     {
         $response = $this->kirim(
@@ -136,14 +130,7 @@ class RajaOngkir
         return $data;
     }
 
-    /**
-     * Satu pintu keluar HTTP: gangguan sementara diulang sekali sebelum menyerah.
-     * 4xx tidak diulang karena kunci atau permintaan yang salah bukan gangguan.
-     *
-     * @param  Closure(PendingRequest): Response  $perintah
-     *
-     * @throws RajaOngkirException
-     */
+    /** Gangguan sementara diulang sekali; 4xx tidak, karena kunci atau permintaan yang salah bukan gangguan. */
     private function kirim(Closure $perintah): Response
     {
         $percobaan = 0;
@@ -198,7 +185,7 @@ class RajaOngkir
             throw new RajaOngkirException('RajaOngkir membalas status '.$response->status());
         }
 
-        // Bentuk respons disalin dari respons asli: {"meta":{"status":"success"},"data":[...]}.
+        // Bentuk respons: {"meta":{"status":"success"},"data":[...]}.
         $status = $response->json('meta.status');
 
         if ($status !== null && $status !== 'success') {

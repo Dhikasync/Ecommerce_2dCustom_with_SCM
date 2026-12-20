@@ -20,27 +20,26 @@ use Illuminate\Support\Str;
 
 class AuthController extends Controller
 {
-    /** NFR-SEC-02: 5 gagal per akun, 20 per IP, jendela 15 menit. */
+    /** NFR-SEC-02 */
     private const BATAS_GAGAL_PER_AKUN = 5;
 
     private const BATAS_GAGAL_PER_IP = 20;
 
     private const JENDELA_KUNCI_DETIK = 15 * 60;
 
-    /** Bcrypt cost 12: menyamakan waktu verifikasi saat email tidak ditemukan. */
+    /** Hash bcrypt palsu, agar waktu verifikasi sama saat email tidak ditemukan. */
     private const HASH_PALSU = '$2y$12$Zcb8I3ItxN3/X42kvYN/2uryGwYsvm2zEmfKBecaTDYhAjOlghQ0i';
 
-    /** FR-AUTH-06 #5/#6: 5 permintaan per 15 menit per email + IP. */
+    /** FR-AUTH-06 #5/#6 */
     private const BATAS_KIRIM_ULANG = 5;
 
-    /** Satu aturan email untuk semua endpoint, supaya tidak ada yang tertinggal. */
     private const ATURAN_EMAIL = 'required|string|email|max:255';
 
     private const PESAN_TAUTAN_VERIFIKASI_TIDAK_VALID = 'Tautan verifikasi tidak valid';
 
     private const PESAN_TAUTAN_RESET_TIDAK_VALID = 'Link reset tidak valid atau sudah dipakai';
 
-    /** FR-AUTH-02 #1: akun lahir "Belum Diverifikasi" dan tidak login otomatis. */
+    /** FR-AUTH-02 #1 */
     public function register(Request $request)
     {
         $this->normalisasiEmail($request);
@@ -69,7 +68,7 @@ class AuthController extends Controller
         ], 201);
     }
 
-    /** FR-AUTH-06 #2-#4: `signed` memeriksa signature, lalu id, hash email, dan token. */
+    /** FR-AUTH-06 #2-#4 */
     public function verify(Request $request, string $id, string $hash)
     {
         $user = User::find($id);
@@ -96,7 +95,7 @@ class AuthController extends Controller
         return $this->keLogin('Email berhasil diverifikasi, silakan login');
     }
 
-    /** FR-AUTH-06 #1/#3. */
+    /** FR-AUTH-06 #1/#3 */
     public function notice()
     {
         return response()->json([
@@ -104,7 +103,7 @@ class AuthController extends Controller
         ]);
     }
 
-    /** FR-AUTH-06 #5/#6: pesan always-generik agar email terdaftar tidak terbuka. */
+    /** FR-AUTH-06 #5/#6: balasan selalu generik agar email terdaftar tidak terbuka. */
     public function resend(Request $request)
     {
         $this->normalisasiEmail($request);
@@ -132,18 +131,13 @@ class AuthController extends Controller
         ]);
     }
 
-    /** FR-AUTH-01 #1/#4, FR-AUTH-03 #1. */
+    /** S-AUTH-01: halaman Login User (storefront, split hero). */
     public function showLogin()
     {
-        return response()->json([
-            'message' => 'Silakan login',
-        ]);
+        return view('storefront.auth.login');
     }
 
-    /**
-     * FR-AUTH-01 #2/#3/#6, FR-AUTH-03 #1-#4. Kredensial salah, email tidak
-     * terdaftar, dan akun nonaktif dijawab sama agar email tidak terbocorkan.
-     */
+    /** FR-AUTH-01 #2/#3/#6, FR-AUTH-03 #1-#4: kredensial salah, email tidak terdaftar, dan akun nonaktif dijawab sama. */
     public function login(Request $request)
     {
         $this->normalisasiEmail($request);
@@ -166,8 +160,7 @@ class AuthController extends Controller
 
         $user = User::where('email', $data['email'])->first();
 
-        // Hash tetap diperiksa saat email tidak ditemukan, supaya waktu respons
-        // tidak membocorkan email mana yang terdaftar.
+        // Hash tetap diperiksa saat email tidak ditemukan, agar waktu respons tidak membocorkan email mana yang terdaftar.
         $hash = $user?->password ?? self::HASH_PALSU;
         $cocok = Hash::check($data['password'], $hash);
 
@@ -192,8 +185,7 @@ class AuthController extends Controller
         Auth::login($user);
         $request->session()->regenerate();
 
-        // Hanya hitungan akun yang dibersihkan: hitungan IP dibiarkan agar
-        // penyerang tidak mereset jatah IP-nya dengan login ke akunnya sendiri.
+        // Hanya hitungan akun yang dibersihkan; hitungan IP dibiarkan agar penyerang tidak mereset jatahnya dengan login ke akun sendiri.
         RateLimiter::clear($kunciAkun);
 
         return response()->json([
@@ -203,7 +195,7 @@ class AuthController extends Controller
         ]);
     }
 
-    /** FR-AUTH-01 #5, FR-AUTH-03: sesi dibuang dan token CSRF dibuat ulang. */
+    /** FR-AUTH-01 #5, FR-AUTH-03 */
     public function logout(Request $request)
     {
         Auth::logout();
@@ -216,7 +208,7 @@ class AuthController extends Controller
         ]);
     }
 
-    /** FR-AUTH-04 #1/#2: pesan sama untuk email terdaftar maupun tidak. */
+    /** FR-AUTH-04 #1/#2 */
     public function forgotPassword(Request $request)
     {
         $this->normalisasiEmail($request);
@@ -228,7 +220,7 @@ class AuthController extends Controller
         $user = User::where('email', $data['email'])->first();
 
         if ($user) {
-            // Dikirim setelah respons supaya kedua kasus sama lambatnya.
+            // Dikirim setelah respons, supaya email terdaftar dan tidak terdaftar sama lambatnya.
             defer(function () use ($user) {
                 $token = Password::createToken($user);
 
@@ -241,7 +233,7 @@ class AuthController extends Controller
         ]);
     }
 
-    /** FR-AUTH-04 #3: token baru diperiksa saat password disimpan. */
+    /** FR-AUTH-04 #3 */
     public function showReset(Request $request, string $token)
     {
         return response()->json([
@@ -251,10 +243,7 @@ class AuthController extends Controller
         ]);
     }
 
-    /**
-     * FR-AUTH-04 #3-#5: kedaluwarsa diperiksa lebih dulu supaya bisa dibedakan
-     * dari token yang tidak dikenal; PasswordBroker menghapus token setelah dipakai.
-     */
+    /** FR-AUTH-04 #3-#5: kedaluwarsa diperiksa lebih dulu agar bisa dibedakan dari token tak dikenal. */
     public function resetPassword(Request $request)
     {
         $this->normalisasiEmail($request);
@@ -305,13 +294,12 @@ class AuthController extends Controller
         return $this->keLogin('Password berhasil diubah, silakan login');
     }
 
-    /** Satu bentuk balasan 429 untuk semua pembatas percobaan. */
     private function terlaluBanyak(): JsonResponse
     {
         return response()->json(['message' => BatasPermintaan::PESAN], 429);
     }
 
-    /** Hash email salah dan token salah harus dijawab sama persis. */
+    /** Hash email salah dan token salah dijawab sama persis. */
     private function tautanVerifikasiTidakValid(): JsonResponse
     {
         return response()->json(['message' => self::PESAN_TAUTAN_VERIFIKASI_TIDAK_VALID], 403);
@@ -341,10 +329,7 @@ class AuthController extends Controller
         }
     }
 
-    /**
-     * FR-AUTH-03 #2: `url.intended` datang dari header Host, jadi host yang
-     * berbeda dari APP_URL diabaikan supaya login tidak jadi open redirect.
-     */
+    /** FR-AUTH-03 #2: host di luar APP_URL diabaikan agar login tidak jadi open redirect. */
     private function tujuanSetelahLogin(Request $request): string
     {
         $tujuan = (string) $request->session()->pull('url.intended', route('home'));

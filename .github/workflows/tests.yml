@@ -69,6 +69,18 @@ jobs:
           cp .env.example .env
           php artisan key:generate
 
+      - name: Siapkan Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Pasang dependensi aset
+        run: npm ci
+
+      - name: Bangun aset frontend
+        run: npm run build
+
       - name: Cek format (Pint)
         run: ./vendor/bin/pint --test
 

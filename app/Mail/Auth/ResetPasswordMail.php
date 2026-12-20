@@ -7,12 +7,12 @@ use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 
-/** FR-AUTH-04 #1. Token dibuat PasswordBroker; yang tersimpan hanya hash-nya. */
+/** FR-AUTH-04 #1 */
 class ResetPasswordMail extends Mailable
 {
     public function __construct(public User $user, public string $token) {}
 
-    /** Tautan 24 jam sesuai FR-AUTH-04 #4 (`auth.passwords.users.expire`). */
+    /** Tautan 24 jam sesuai `auth.passwords.users.expire` (FR-AUTH-04 #4). */
     public static function urlFor(User $user, string $token): string
     {
         return route('password.reset', [
