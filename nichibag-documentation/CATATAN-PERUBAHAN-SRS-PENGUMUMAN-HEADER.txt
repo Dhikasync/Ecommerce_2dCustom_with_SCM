@@ -1,0 +1,77 @@
+=====================================================================
+CATATAN PERUBAHAN SRS - PENGUMUMAN HEADER STOREFRONT (HUTANG TEKNIS)
+=====================================================================
+Tanggal catatan : 21 Desember 2026
+Dokumen target  : SRS v1.5 + User Story v1.1.4 di Google Drive
+Acuan baris     : salinan lokal v1.5 / v1.1.4
+                  (.opencode/skills/nichibag-docs/references/srs.md,
+                   .opencode/skills/nichibag-docs/references/user-story.md)
+Status          : HUTANG TEKNIS. Keputusan pengguna 21 Des 2026: belum
+                  diimplementasikan sekarang; cukup dicatat di file .txt
+                  ini sebagai pekerjaan yang ditunda.
+Catatan terkait : CATATAN-PERUBAHAN-SRS-LUPA-PASSWORD.txt,
+                  CATATAN-PERUBAHAN-SRS-BIAYA-CETAK.txt,
+                  CATATAN-PERUBAHAN-SRS-STOK-ETALASE.txt
+
+PENTING:
+- Jangan sunting references/srs.md atau references/user-story.md.
+- Isi dokumen SRS/User Story di Drive tidak diubah; file .txt ini
+  menjadi acuan kerja bila hutang teknis ini nanti dikerjakan.
+- Teks announcement bar saat ini hardcode di
+  resources/views/components/storefront-header.blade.php:
+  "Gratis ongkir untuk pembelian pertama".
+
+---------------------------------------------------------------------
+0. KEPUTUSAN YANG MENJADI DASAR CATATAN
+---------------------------------------------------------------------
+Keputusan pengguna, 21 Desember 2026:
+- Announcement bar di atas header storefront (CMP-19) saat ini masih
+  hardcode dan belum bisa diatur Admin Ecommerce.
+- Pengguna bertanya apakah bagian ini bisa diatur admin; implementasi
+  ditunda dan dicatat sebagai hutang teknis.
+- SRS/User Story belum mendefinisikan field pengumuman header maupun
+  layar admin untuk mengaturnya.
+- shop_settings saat ini hanya menyimpan alamat_jalan, kode_lokasi,
+  label_lokasi (FR-CKOT-04). S-ADM-E-05 di dokumen hanya mengatur
+  kurir, alamat asal, dan voucher.
+
+---------------------------------------------------------------------
+1. USULAN PERUBAHAN DI SRS (BELUM DITERAPKAN)
+---------------------------------------------------------------------
+1.1 Tambah field pengaturan pengumuman header, misalnya pada
+    shop_settings:
+    - pengumuman_header: string nullable, maksimal 255 karakter.
+1.2 Tambah aturan bahwa Admin Ecommerce dapat mengubah teks
+    announcement bar storefront melalui pengaturan admin.
+1.3 Perlu diputuskan saat implementasi: bila pengumuman_header kosong,
+    announcement bar disembunyikan atau memakai teks default
+    "Gratis ongkir untuk pembelian pertama".
+
+---------------------------------------------------------------------
+2. USULAN PERUBAHAN DI USER STORY (BELUM DITERAPKAN)
+---------------------------------------------------------------------
+2.1 Tambah acceptance criteria pengaturan pengumuman header oleh
+    Admin Ecommerce (teks tersimpan dan tampil di header storefront).
+
+---------------------------------------------------------------------
+3. RENCANA IMPLEMENTASI DI REPO (BELUM DIKERJAKAN)
+---------------------------------------------------------------------
+- [ ] Migration: tambah kolom nullable pengumuman_header (string max
+      255) pada shop_settings.
+- [ ] Model ShopSetting: tambah pengumuman_header ke $fillable.
+- [ ] Endpoint admin (JSON dulu karena halaman admin Blade belum ada):
+      validasi dan simpan pengumuman_header.
+- [ ] resources/views/components/storefront-header.blade.php: baca
+      teks dari shop_settings, bukan hardcode.
+- [ ] Tes fitur: admin bisa mengubah teks; header menampilkan teks
+      terbaru; perilaku saat teks kosong sesuai keputusan.
+- [ ] Catat perubahan final di file ini setelah dikerjakan.
+
+---------------------------------------------------------------------
+4. CHECKLIST SEBELUM HUTANG TEKNIS DIANGGAP SELESAI
+---------------------------------------------------------------------
+[ ] Putuskan perilaku saat teks pengumuman kosong
+[ ] Implementasi migration + model + endpoint admin + header + tes
+[ ] Update SRS di Drive - TIDAK PERLU (keputusan pengguna: cukup .txt)
+[ ] Update User Story di Drive - TIDAK PERLU (keputusan pengguna:
+    cukup .txt); naikkan versi hanya bila suatu saat dokumen diubah
