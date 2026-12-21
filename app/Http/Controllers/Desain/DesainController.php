@@ -12,8 +12,10 @@ use App\Models\Produk\Variant;
 use App\Models\Template;
 use App\Support\GambarPublik;
 use App\Support\UnggahanDesain;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -72,21 +74,55 @@ class DesainController extends Controller
      * menggambar gabungan template dan elemen. Hanya membaca, jadi semua
      * status boleh dilihat pemiliknya.
      */
-    public function preview(Request $request, int $id): JsonResponse
+    public function preview(Request $request, int $id): JsonResponse|View|Response
     {
         $desain = $this->milikUser($request, $id);
 
         if ($desain === null) {
-            return $this->tidakDitemukan();
+            if ($request->expectsJson()) {
+                return $this->tidakDitemukan();
+            }
+
+            return response()->view('storefront.desain.editor-gagal', [
+                'judul' => 'Preview Desain Tidak Tersedia',
+                'pesan' => self::PESAN_TIDAK_DITEMUKAN,
+                'kembaliUrl' => route('home'),
+            ], 404);
         }
 
         $elemen = $this->elemenSiapRender($desain);
 
         if ($elemen === null) {
-            return response()->json(['message' => self::PESAN_GAGAL_RENDER], 422);
+            if ($request->expectsJson()) {
+                return response()->json(['message' => self::PESAN_GAGAL_RENDER], 422);
+            }
+
+            return response()->view(
+                'storefront.desain.preview',
+                $this->dataPreview($request, $desain, null, true),
+                422
+            );
         }
 
-        return response()->json(['data' => [
+        if ($request->expectsJson()) {
+            return response()->json(['data' => $this->ringkasPreview($desain, $elemen)]);
+        }
+
+        return view(
+            'storefront.desain.preview',
+            $this->dataPreview($request, $desain, $elemen, false)
+        );
+    }
+
+    /**
+     * Data yang sama dengan respons JSON FR-CDSN-04 #1, dipakai halaman Blade.
+     *
+     * @param  array<int, array<string, mixed>>  $elemen
+     * @return array<string, mixed>
+     */
+    private function ringkasPreview(Design $desain, array $elemen): array
+    {
+        return [
             'id' => $desain->id,
             'status' => $desain->status,
             'versi' => $desain->versi,
@@ -99,7 +135,76 @@ class DesainController extends Controller
             'preview_gambar' => $desain->preview_gambar === null
                 ? null
                 : GambarPublik::url($desain->preview_gambar),
-        ]]);
+        ];
+    }
+
+    /**
+     * @param  array<int, array<string, mixed>>|null  $elemen
+     * @return array<string, mixed>
+     */
+    private function dataPreview(Request $request, Design $desain, ?array $elemen, bool $gagal): array
+    {
+        $template = $desain->template;
+        $produk = $template === null ? null : Product::find($template->product_id);
+        $varian = $this->varianPreview($request, $produk, $desain);
+        $varianData = $varian === null ? null : $this->ringkasVarian($varian);
+        $jumlah = $this->jumlahEditor($request, $varianData);
+
+        $queryEdit = array_filter([
+            'variant_id' => $varianData['id'] ?? null,
+            'quantity' => $jumlah,
+            'template_id' => $template?->id,
+        ], fn ($nilai) => $nilai !== null && $nilai !== '');
+
+        $editUrl = $produk === null
+            ? route('home')
+            : route('desain.editor', array_merge(['product' => $produk->id], $queryEdit));
+
+        return [
+            'desain' => [
+                'id' => $desain->id,
+                'status' => $desain->status,
+                'versi' => $desain->versi,
+            ],
+            'produk' => $produk === null ? null : [
+                'id' => $produk->id,
+                'nama' => $produk->nama,
+                'sla_hari' => $produk->sla_hari,
+            ],
+            'varian' => $varianData,
+            'jumlah' => $jumlah,
+            'editUrl' => $editUrl,
+            'gagal' => $gagal,
+            'pesanGagal' => $gagal ? self::PESAN_GAGAL_RENDER : null,
+            'dataPreview' => $this->ringkasPreview($desain, $elemen ?? []),
+        ];
+    }
+
+    /**
+     * Varian dasar untuk preview: utamakan varian yang tersimpan di draft,
+     * lalu varian dari query bila draft belum punya varian.
+     */
+    private function varianPreview(Request $request, ?Product $produk, Design $desain): ?Variant
+    {
+        if ($produk === null) {
+            return null;
+        }
+
+        if ($desain->variant_id !== null) {
+            $varian = $produk->variants()->whereKey($desain->variant_id)->first();
+
+            if ($varian !== null) {
+                return $varian;
+            }
+        }
+
+        $diminta = filter_var($request->query('variant_id'), FILTER_VALIDATE_INT);
+
+        if ($diminta === false) {
+            return null;
+        }
+
+        return $produk->variants()->whereKey($diminta)->first();
     }
 
     /**
@@ -184,20 +289,32 @@ class DesainController extends Controller
     }
 
     /**
-     * FR-CDSN-02 #1/#10: pembuka editor dari halaman detail produk. Publik
+     * FR-CDSN-02 #1/#10, UC-17: pembuka editor dari halaman detail produk. Publik
      * supaya Guest boleh mengustomisasi; draft hanya disertakan bila User
      * sudah login dan pernah menyimpannya untuk template ini.
+     *
+     * Permintaan JSON tetap mendapat JSON; browser mendapat halaman Blade.
      */
-    public function editor(Request $request, int $product): JsonResponse
+    public function editor(Request $request, int $product): JsonResponse|View|Response
     {
         $produk = Product::find($product);
 
         if ($produk === null) {
-            return response()->json(['message' => 'Produk tidak ditemukan'], 404);
+            return $this->editorGagal(
+                $request,
+                'Produk tidak ditemukan',
+                404,
+                route('home')
+            );
         }
 
         if (! $produk->isCustom()) {
-            return response()->json(['message' => 'Editor hanya tersedia untuk produk custom'], 422);
+            return $this->editorGagal(
+                $request,
+                'Editor hanya tersedia untuk produk custom',
+                422,
+                route('katalog.show', $produk->id)
+            );
         }
 
         $diminta = $request->integer('template_id');
@@ -209,7 +326,12 @@ class DesainController extends Controller
                 ->first();
 
             if ($template === null) {
-                return response()->json(['message' => 'Template desain tidak tersedia'], 422);
+                return $this->editorGagal(
+                    $request,
+                    'Template desain tidak tersedia',
+                    422,
+                    route('katalog.show', $produk->id)
+                );
             }
         } else {
             $template = $produk->templates()
@@ -218,7 +340,12 @@ class DesainController extends Controller
                 ->first();
 
             if ($template === null) {
-                return response()->json(['message' => 'Produk custom belum punya template desain aktif'], 422);
+                return $this->editorGagal(
+                    $request,
+                    'Produk custom belum punya template desain aktif',
+                    422,
+                    route('katalog.show', $produk->id)
+                );
             }
         }
 
@@ -231,15 +358,120 @@ class DesainController extends Controller
             ->orderByDesc('id')
             ->first();
 
-        return response()->json(['data' => [
+        $varian = $this->varianEditor($request, $produk);
+        $jumlah = $this->jumlahEditor($request, $varian);
+
+        // FR-CDSN-01 #1/#4, CMP-22: panel Template hanya menawarkan template
+        // aktif produk ini; template nonaktif tidak boleh jadi pilihan baru.
+        $daftarTemplate = $produk->templates()
+            ->where('is_aktif', true)
+            ->orderBy('id')
+            ->get()
+            ->map(fn (Template $item) => $this->ringkasTemplate($item))
+            ->values()
+            ->all();
+
+        $data = [
             'produk' => [
                 'id' => $produk->id,
                 'nama' => $produk->nama,
                 'tipe' => $produk->tipe,
+                'sla_hari' => $produk->sla_hari,
             ],
+            'varian' => $varian,
+            'jumlah' => $jumlah,
             'template' => $this->ringkasTemplate($template),
+            'daftar_template' => $daftarTemplate,
             'draft' => $draft === null ? null : $this->ringkas($draft, denganData: true),
-        ]]);
+        ];
+
+        if ($request->expectsJson()) {
+            return response()->json(['data' => $data]);
+        }
+
+        return view('storefront.desain.editor', [
+            'produk' => $data['produk'],
+            'varian' => $data['varian'],
+            'jumlah' => $data['jumlah'],
+            'template' => $data['template'],
+            'daftarTemplate' => $daftarTemplate,
+            'draft' => $data['draft'],
+            'dataEditor' => $data,
+        ]);
+    }
+
+    private function editorGagal(Request $request, string $pesan, int $status, string $kembaliUrl): JsonResponse|Response
+    {
+        if ($request->expectsJson()) {
+            return response()->json(['message' => $pesan], $status);
+        }
+
+        return response()->view('storefront.desain.editor-gagal', [
+            'pesan' => $pesan,
+            'kembaliUrl' => $kembaliUrl,
+        ], $status);
+    }
+
+    /**
+     * FR-CDSN-02 #1: varian dasar yang dipilih di halaman detail ikut ke editor.
+     * Varian yang tidak dikenal atau milik produk lain diabaikan; editor tetap
+     * terbuka tanpa varian supaya Guest bisa melihat template.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function varianEditor(Request $request, Product $produk): ?array
+    {
+        $diminta = filter_var($request->query('variant_id'), FILTER_VALIDATE_INT);
+
+        if ($diminta === false) {
+            return null;
+        }
+
+        $varian = $produk->variants()->whereKey($diminta)->first();
+
+        return $varian === null ? null : $this->ringkasVarian($varian);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function ringkasVarian(Variant $varian): array
+    {
+        return [
+            'id' => $varian->id,
+            'sku' => $varian->sku,
+            'ukuran' => $varian->ukuran,
+            'warna' => $varian->warna,
+            'ketebalan' => $varian->ketebalan,
+            'harga' => $varian->harga,
+            'berat' => $varian->berat,
+            'moq' => $varian->moq,
+            'stok_tersedia' => $varian->stok_tersedia,
+        ];
+    }
+
+    /**
+     * Jumlah di editor hanya-baca; dijepit ke MOQ..Stok Tersedia varian
+     * (FR-CDSN-02 #1) supaya nilai yang dibawa ke draft selalu valid.
+     *
+     * @param  array<string, mixed>|null  $varian
+     */
+    private function jumlahEditor(Request $request, ?array $varian): ?int
+    {
+        if ($varian === null) {
+            return null;
+        }
+
+        $moq = max(1, (int) $varian['moq']);
+        $stok = max(0, (int) $varian['stok_tersedia']);
+        $diminta = filter_var($request->query('quantity'), FILTER_VALIDATE_INT);
+        $nilai = $diminta === false || $diminta < 1 ? $moq : (int) $diminta;
+
+        if ($stok <= 0) {
+            return $moq;
+        }
+
+        return min(max($nilai, $moq), $stok);
     }
 
     /** FR-CDSN-02 #9: "Simpan sebagai Draft". */
@@ -411,6 +643,8 @@ class DesainController extends Controller
             'data_desain.elemen.*.font' => ['nullable', 'string', 'max:100'],
             'data_desain.elemen.*.ukuran' => ['nullable', 'numeric', 'gt:0'],
             'data_desain.elemen.*.warna' => ['nullable', 'string', 'max:20'],
+            'data_desain.elemen.*.perataan' => ['nullable', 'in:kiri,tengah,kanan,justify'],
+            'data_desain.elemen.*.nama' => ['nullable', 'string', 'max:100'],
             // FR-CDSN-03: rujukan berkas gambar, bukan isi berkasnya.
             'data_desain.elemen.*.berkas' => ['nullable', 'string', 'max:255'],
             'variant_id' => ['sometimes', 'nullable', 'integer', 'exists:variants,id'],
@@ -436,6 +670,8 @@ class DesainController extends Controller
             'data_desain.elemen.*.tinggi.*' => 'Ukuran elemen harus lebih dari 0',
             'data_desain.elemen.*.rotasi.numeric' => 'Rotasi elemen harus berupa angka',
             'data_desain.elemen.*.z.integer' => 'Urutan lapisan harus berupa bilangan bulat',
+            'data_desain.elemen.*.perataan.in' => 'Perataan teks tidak valid',
+            'data_desain.elemen.*.nama.max' => 'Nama lapisan maksimal 100 karakter',
         ]);
 
         $template = $desain === null

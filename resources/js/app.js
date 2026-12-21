@@ -4,6 +4,8 @@ import './chrome';
 import './katalog';
 import './detail-produk';
 import './tabs';
+import './editor-desain';
+import './preview-desain';
 import { pasangIkon } from './icons';
 import { munculkan } from './motion';
 
