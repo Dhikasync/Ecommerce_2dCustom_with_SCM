@@ -23,8 +23,11 @@ use App\Services\Scm\KabarStok;
 use App\Support\GambarPublik;
 use App\Support\MasalahItemKeranjang;
 use App\Support\RingkasanPesanan;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -65,19 +68,25 @@ class CheckoutController extends Controller
      * Skenario #2, #3, #6: isi checkout sebelum pesanan dibentuk. Alamat utama
      * hanya dipilih otomatis kalau lokasinya sudah terisi.
      */
-    public function tampil(Request $request): JsonResponse
+    public function tampil(Request $request): JsonResponse|View|RedirectResponse|Response
     {
         $item = $this->itemTerpilih($request);
 
         if ($item instanceof JsonResponse) {
-            return $item;
+            if ($request->expectsJson()) {
+                return $item;
+            }
+
+            $pesan = $item->getData(true)['message'] ?? self::PESAN_PILIH_ITEM;
+
+            return redirect()->route('keranjang.index')->with('error', $pesan);
         }
 
         $alamat = $request->user()->addresses()->orderByDesc('is_utama')->orderBy('id')->get();
         $utama = $alamat->firstWhere('is_utama', true);
         $sla = $this->sla($item);
 
-        return response()->json(['data' => [
+        $data = [
             'bagian' => $this->bagian($item),
             'items' => $item->map(fn (CartItem $satu) => $this->ringkasItem($satu))->values()->all(),
             'subtotal_barang' => $this->subtotal($item),
@@ -89,7 +98,16 @@ class CheckoutController extends Controller
             'kurir' => $this->kurirAktif(),
             'sla_hari' => $sla,
             'estimasi_sla' => $this->estimasiSla($sla),
-        ]])->header('Cache-Control', self::CACHE_CONTROL);
+        ];
+
+        if ($request->expectsJson()) {
+            return response()->json(['data' => $data])->header('Cache-Control', self::CACHE_CONTROL);
+        }
+
+        return response()->view('storefront.checkout.index', [
+            'data' => $data,
+            'itemIds' => $item->pluck('id')->values()->all(),
+        ])->header('Cache-Control', self::CACHE_CONTROL);
     }
 
     /** Skenario #3 dan #8: ongkir dari berat total, lalu total = subtotal + ongkir. */
