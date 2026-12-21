@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use Closure;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Route as RoutingRoute;
 use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
@@ -20,6 +21,8 @@ use Tests\TestCase;
  */
 class RouteDanProxyTest extends TestCase
 {
+    use RefreshDatabase;
+
     /** Syarat `route:cache`: tidak ada satu pun route yang memakai Closure. */
     public function test_tidak_ada_route_yang_memakai_closure(): void
     {
@@ -32,12 +35,12 @@ class RouteDanProxyTest extends TestCase
         $this->assertSame([], $memakaiClosure, 'Route berikut memakai Closure: '.implode(', ', $memakaiClosure));
     }
 
-    /** Penggantian closure tidak boleh mengubah jawaban halaman utama. */
-    public function test_halaman_utama_tetap_membalas_json(): void
+    /** Penggantian closure tidak boleh mengubah halaman utama storefront. */
+    public function test_halaman_utama_merender_halaman_katalog_storefront(): void
     {
         $this->get('/')
             ->assertOk()
-            ->assertExactJson(['message' => 'Halaman utama Nichibag']);
+            ->assertViewIs('storefront.katalog.index');
     }
 
     /**

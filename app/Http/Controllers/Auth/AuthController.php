@@ -132,9 +132,40 @@ class AuthController extends Controller
     }
 
     /** S-AUTH-01: halaman Login User (storefront, split hero). */
-    public function showLogin()
+    public function showLogin(Request $request)
     {
+        $this->simpanTujuanDariParameter($request);
+
         return view('storefront.auth.login');
+    }
+
+    /**
+     * S-KTLG-02: Guest yang menekan CTA membawa return URL lewat `?redirect=`.
+     * Hanya path relatif atau host aplikasi sendiri yang disimpan, supaya tidak
+     * menjadi open redirect; pemeriksaan host tetap diulang di tujuanSetelahLogin().
+     */
+    private function simpanTujuanDariParameter(Request $request): void
+    {
+        $tujuan = $request->query('redirect');
+
+        if (! is_string($tujuan) || $tujuan === '') {
+            return;
+        }
+
+        $relatif = str_starts_with($tujuan, '/') && ! str_starts_with($tujuan, '//');
+        $hostTujuan = parse_url($tujuan, PHP_URL_HOST);
+        $hostAplikasi = parse_url((string) config('app.url'), PHP_URL_HOST);
+        $hostSama = $hostTujuan !== null && $hostAplikasi !== null && $hostTujuan === $hostAplikasi;
+
+        if ($relatif) {
+            $request->session()->put('url.intended', url($tujuan));
+
+            return;
+        }
+
+        if ($hostSama) {
+            $request->session()->put('url.intended', $tujuan);
+        }
     }
 
     /** S-AUTH-01: halaman Register (storefront, split hero). */
