@@ -58,6 +58,37 @@
     }
 }
 
+/* CMP-11: shimmer Blush Light -> Border, CSS murni (bukan Motion). */
+@keyframes skeleton-shimmer {
+    0% {
+        background-position: 200% 0;
+    }
+
+    100% {
+        background-position: -200% 0;
+    }
+}
+
+.skeleton-shimmer {
+    background: linear-gradient(
+        90deg,
+        var(--color-blush-light) 25%,
+        var(--color-border) 50%,
+        var(--color-blush-light) 75%
+    );
+    background-size: 200% 100%;
+    animation: skeleton-shimmer 1.4s linear infinite;
+}
+
+/* CMP-04: ikon centang hanya tampil pada varian yang dipilih. */
+.varian-pilihan .ikon-cek {
+    display: none;
+}
+
+input:checked + .varian-pilihan .ikon-cek {
+    display: inline-flex;
+}
+
 /* ACCESSIBILITY.md: hormati prefers-reduced-motion. */
 @media (prefers-reduced-motion: reduce) {
     *,
@@ -67,5 +98,10 @@
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
         scroll-behavior: auto !important;
+    }
+
+    /* CMP-11: shimmer dimatikan, skeleton tetap tampil sebagai blok statis. */
+    .skeleton-shimmer {
+        animation: none;
     }
 }
