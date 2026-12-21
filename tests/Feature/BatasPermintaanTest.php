@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\Auth\User;
 use App\Support\BatasPermintaan;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 /**
@@ -15,15 +17,25 @@ class BatasPermintaanTest extends TestCase
 {
     use RefreshDatabase;
 
+    private const EMAIL = 'ada@example.test';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Mail::fake();
+        User::factory()->create(['email' => self::EMAIL]);
+    }
+
     public function test_batas_permintaan_dijawab_429_berbahasa_indonesia(): void
     {
         // `routes/auth.php:37-39`: forgot-password dibatasi 6 permintaan/menit.
         for ($i = 1; $i <= 6; $i++) {
-            $this->postJson('/forgot-password', ['email' => 'tidak-ada@example.test'])
+            $this->postJson('/forgot-password', ['email' => self::EMAIL])
                 ->assertOk();
         }
 
-        $this->postJson('/forgot-password', ['email' => 'tidak-ada@example.test'])
+        $this->postJson('/forgot-password', ['email' => self::EMAIL])
             ->assertStatus(429)
             ->assertJson(['message' => BatasPermintaan::PESAN])
             ->assertJsonStructure(['message', 'retry_after']);
@@ -32,10 +44,10 @@ class BatasPermintaanTest extends TestCase
     public function test_header_retry_after_tetap_dikirim(): void
     {
         for ($i = 1; $i <= 6; $i++) {
-            $this->postJson('/forgot-password', ['email' => 'tidak-ada@example.test']);
+            $this->postJson('/forgot-password', ['email' => self::EMAIL]);
         }
 
-        $respons = $this->postJson('/forgot-password', ['email' => 'tidak-ada@example.test'])
+        $respons = $this->postJson('/forgot-password', ['email' => self::EMAIL])
             ->assertStatus(429);
 
         // Angka ini yang dipakai UI untuk menghitung mundur; tanpa header,
@@ -47,10 +59,10 @@ class BatasPermintaanTest extends TestCase
     public function test_pesan_laravel_berbahasa_inggris_tidak_bocor(): void
     {
         for ($i = 1; $i <= 6; $i++) {
-            $this->postJson('/forgot-password', ['email' => 'tidak-ada@example.test']);
+            $this->postJson('/forgot-password', ['email' => self::EMAIL]);
         }
 
-        $pesan = $this->postJson('/forgot-password', ['email' => 'tidak-ada@example.test'])
+        $pesan = $this->postJson('/forgot-password', ['email' => self::EMAIL])
             ->assertStatus(429)
             ->json('message');
 

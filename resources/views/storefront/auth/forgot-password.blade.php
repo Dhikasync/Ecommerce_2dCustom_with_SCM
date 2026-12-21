@@ -25,7 +25,7 @@
             >
                 @csrf
 
-                {{-- Setelah submit: banner sukses berisi pesan generik server. --}}
+                {{-- Setelah submit: banner error (email tidak ditemukan) atau sukses dari server. --}}
                 <x-ui.alert variant="error" data-auth-alert hidden />
 
                 <x-ui.input label="Email" name="email" type="email" required autocomplete="email" inputmode="email" />

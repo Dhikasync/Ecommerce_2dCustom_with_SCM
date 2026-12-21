@@ -169,7 +169,7 @@ class LoginTest extends TestCase
             ->assertStatus(422)
             ->assertJsonValidationErrors(['email', 'password'])
             ->assertJsonPath('errors.email.0', 'Email dan password wajib diisi')
-            ->assertJsonPath('errors.password.0', 'Email dan password wajib diisi');
+            ->assertJsonPath('errors.password.0', 'Password wajib diisi');
     }
 
     public function test_lima_kegagalan_mengunci_login_lima_belas_menit(): void
