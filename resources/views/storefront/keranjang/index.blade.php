@@ -36,6 +36,17 @@
                 </div>
 
                 <div data-keranjang-konten>
+                @if (session('error'))
+                    <div
+                        data-flash-error
+                        role="alert"
+                        class="mb-4 flex items-start gap-2 rounded-card border border-danger/30 bg-white p-4 text-sm text-danger"
+                    >
+                        <i data-lucide="circle-alert" class="h-5 w-5 shrink-0" aria-hidden="true"></i>
+                        <span>{{ session('error') }}</span>
+                    </div>
+                @endif
+
                 <header>
                     <nav aria-label="Breadcrumb" class="text-sm text-text-muted">
                         <ol class="flex flex-wrap items-center gap-1.5">
