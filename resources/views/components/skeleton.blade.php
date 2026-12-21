@@ -32,8 +32,52 @@
             <div class="skeleton-shimmer h-12 w-full rounded-pill"></div>
         </div>
     </div>
+    @elseif ($type === 'editor')
+    {{-- CMP-11 Skeleton Loaders varian editor: toolbar kiri, canvas tengah, properti kanan. --}}
+    <div
+        data-skeleton-editor
+        role="status"
+        aria-busy="true"
+        aria-label="Memuat editor desain"
+        class="grid grid-cols-1 gap-4 lg:grid-cols-[240px_minmax(0,1fr)_300px] xl:grid-cols-[280px_minmax(0,1fr)_280px]"
+    >
+        <div data-skeleton-editor-toolbar aria-hidden="true" class="space-y-3 rounded-card border border-border bg-white p-4">
+            @for ($i = 0; $i < 4; $i++)
+                <div class="skeleton-shimmer h-11 w-full rounded-input"></div>
+            @endfor
+        </div>
+
+        <div data-skeleton-editor-canvas aria-hidden="true" class="skeleton-shimmer min-h-[360px] w-full rounded-lg border border-border"></div>
+
+        <div data-skeleton-editor-properties aria-hidden="true" class="space-y-3 rounded-card border border-border bg-white p-4">
+            <div class="skeleton-shimmer h-6 w-2/3 rounded-sm"></div>
+            <div class="skeleton-shimmer h-11 w-full rounded-input"></div>
+            <div class="skeleton-shimmer h-11 w-full rounded-input"></div>
+            <div class="skeleton-shimmer h-11 w-full rounded-input"></div>
+        </div>
+    </div>
+    @elseif ($type === 'preview')
+    {{-- CMP-11 Skeleton Loaders varian preview: frame render besar + detail di samping. --}}
+    <div
+        data-skeleton-preview
+        role="status"
+        aria-busy="true"
+        aria-label="Memuat preview desain"
+        class="grid grid-cols-1 gap-6 lg:grid-cols-5"
+    >
+        <div aria-hidden="true" class="lg:col-span-3">
+            <div class="skeleton-shimmer aspect-[4/3] w-full rounded-lg border border-border"></div>
+        </div>
+        <div aria-hidden="true" class="space-y-4 rounded-card border border-border bg-white p-5 lg:col-span-2">
+            <div class="skeleton-shimmer h-4 w-2/3 rounded-sm"></div>
+            <div class="skeleton-shimmer h-8 w-4/5 rounded-sm"></div>
+            <div class="skeleton-shimmer h-4 w-1/2 rounded-sm"></div>
+            <div class="skeleton-shimmer h-4 w-2/5 rounded-sm"></div>
+            <div class="skeleton-shimmer h-12 w-full rounded-pill"></div>
+            <div class="skeleton-shimmer h-12 w-full rounded-pill"></div>
+        </div>
+    </div>
 @else
-    {{-- CMP-11 Skeleton Loaders: bentuk sama dengan kartu produk, shimmer CSS. --}}
     <div class="mt-5 grid grid-cols-2 gap-4 lg:grid-cols-3 lg:gap-6" role="status" aria-label="Memuat produk">
         @for ($i = 0; $i < $jumlah; $i++)
             <div

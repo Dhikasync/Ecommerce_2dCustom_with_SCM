@@ -221,13 +221,6 @@
                                         <option value="terlaris" @selected($filter['urut'] === 'terlaris')>Terlaris</option>
                                     </select>
                                 </div>
-
-                                <button
-                                    type="submit"
-                                    class="inline-flex h-12 min-h-[44px] items-center justify-center rounded-pill bg-maroon px-4 text-sm font-medium text-white transition-colors duration-200 ease-out hover:bg-maroon-hover"
-                                >
-                                    Terapkan
-                                </button>
                             </div>
                         </div>
 
