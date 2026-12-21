@@ -13,7 +13,7 @@ class ForgotPasswordTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const PESAN_GENERIK = 'Jika email terdaftar, link reset telah dikirim';
+    private const PESAN_SUKSES = 'Tautan reset password telah dikirim ke email Anda';
 
     public function test_email_terdaftar_dikirimi_tautan_reset(): void
     {
@@ -23,7 +23,7 @@ class ForgotPasswordTest extends TestCase
 
         $this->postJson('/forgot-password', ['email' => 'budi@example.test'])
             ->assertOk()
-            ->assertJson(['message' => self::PESAN_GENERIK]);
+            ->assertJson(['message' => self::PESAN_SUKSES]);
 
         $record = DB::table('password_reset_tokens')->where('email', 'budi@example.test')->first();
 
@@ -38,19 +38,19 @@ class ForgotPasswordTest extends TestCase
         );
     }
 
-    public function test_email_tidak_terdaftar_dibalas_pesan_yang_sama_tanpa_mengirim_email(): void
+    public function test_email_tidak_terdaftar_ditolak_dengan_pesan_jelas_tanpa_mengirim_email(): void
     {
         Mail::fake();
 
         $this->postJson('/forgot-password', ['email' => 'tidak-ada@example.test'])
-            ->assertOk()
-            ->assertJson(['message' => self::PESAN_GENERIK]);
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['email' => 'Email tidak ditemukan']);
 
         Mail::assertNothingSent();
         $this->assertSame(0, DB::table('password_reset_tokens')->count());
     }
 
-    public function test_pesan_untuk_email_terdaftar_dan_tidak_terdaftar_identik(): void
+    public function test_pesan_email_terdaftar_dan_tidak_terdaftar_berbeda(): void
     {
         Mail::fake();
 
@@ -59,7 +59,7 @@ class ForgotPasswordTest extends TestCase
         $terdaftar = $this->postJson('/forgot-password', ['email' => 'budi@example.test'])->json('message');
         $tidak = $this->postJson('/forgot-password', ['email' => 'tidak-ada@example.test'])->json('message');
 
-        $this->assertSame($terdaftar, $tidak);
+        $this->assertNotSame($terdaftar, $tidak);
     }
 
     public function test_email_huruf_besar_tetap_menemukan_akun(): void
@@ -70,7 +70,7 @@ class ForgotPasswordTest extends TestCase
 
         $this->postJson('/forgot-password', ['email' => 'BUDI@Example.Test'])
             ->assertOk()
-            ->assertJson(['message' => self::PESAN_GENERIK]);
+            ->assertJson(['message' => self::PESAN_SUKSES]);
 
         Mail::assertSent(
             ResetPasswordMail::class,
@@ -92,13 +92,14 @@ class ForgotPasswordTest extends TestCase
     public function test_permintaan_dibatasi_enam_kali_per_menit(): void
     {
         Mail::fake();
+        User::factory()->create(['email' => 'budi@example.test']);
 
         for ($i = 1; $i <= 6; $i++) {
-            $this->postJson('/forgot-password', ['email' => 'tidak-ada@example.test'])
+            $this->postJson('/forgot-password', ['email' => 'budi@example.test'])
                 ->assertOk();
         }
 
-        $this->postJson('/forgot-password', ['email' => 'tidak-ada@example.test'])
+        $this->postJson('/forgot-password', ['email' => 'budi@example.test'])
             ->assertStatus(429);
     }
 

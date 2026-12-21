@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
@@ -152,7 +153,7 @@ class AuthController extends Controller
             'password' => 'required|string',
         ], [
             'email.required' => 'Email dan password wajib diisi',
-            'password.required' => 'Email dan password wajib diisi',
+            'password.required' => 'Password wajib diisi',
         ]);
 
         $kunciAkun = 'login-akun:'.$data['email'];
@@ -230,17 +231,22 @@ class AuthController extends Controller
 
         $user = User::where('email', $data['email'])->first();
 
-        if ($user) {
-            // Dikirim setelah respons, supaya email terdaftar dan tidak terdaftar sama lambatnya.
-            defer(function () use ($user) {
-                $token = Password::createToken($user);
-
-                Mail::to($user->email)->send(new ResetPasswordMail($user, $token));
-            });
+        // Keputusan produk: email tidak terdaftar dijawab jelas, bukan pesan generik.
+        if (! $user) {
+            throw ValidationException::withMessages([
+                'email' => 'Email tidak ditemukan',
+            ]);
         }
 
+        // Dikirim setelah respons supaya halaman tidak menunggu proses SMTP.
+        defer(function () use ($user) {
+            $token = Password::createToken($user);
+
+            Mail::to($user->email)->send(new ResetPasswordMail($user, $token));
+        });
+
         return response()->json([
-            'message' => 'Jika email terdaftar, link reset telah dikirim',
+            'message' => 'Tautan reset password telah dikirim ke email Anda',
         ]);
     }
 

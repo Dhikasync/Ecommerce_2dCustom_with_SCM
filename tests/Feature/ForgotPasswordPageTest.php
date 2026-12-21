@@ -9,7 +9,7 @@ use Tests\TestCase;
 /**
  * S-AUTH-01 frame Lupa Password (Figma, kartu kiri pada frame Lupa/Reset):
  * kartu tengah tanpa split hero, field Email, tombol `Kirim Tautan Reset`,
- * pesan generik setelah submit, tautan kembali ke Login.
+ * pesan server setelah submit, tautan kembali ke Login.
  */
 class ForgotPasswordPageTest extends TestCase
 {
