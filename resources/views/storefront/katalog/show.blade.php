@@ -57,6 +57,15 @@
                 <x-skeleton type="detail" />
             </div>
 
+            <a
+                href="{{ route('home') }}"
+                data-kembali-katalog
+                class="mb-2 inline-flex min-h-[44px] items-center gap-2 rounded-pill pr-3 text-sm font-medium text-maroon transition-colors duration-200 ease-out hover:text-maroon-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-maroon"
+            >
+                <i data-lucide="arrow-left" class="h-4 w-4 shrink-0" aria-hidden="true"></i>
+                Kembali ke Katalog
+            </a>
+
             <nav aria-label="Breadcrumb" class="text-sm text-text-muted">
                 <ol class="flex flex-wrap items-center gap-1.5">
                     <li>

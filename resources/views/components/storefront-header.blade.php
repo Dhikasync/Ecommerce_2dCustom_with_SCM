@@ -4,10 +4,22 @@
     $jumlahNotifikasi = \App\Support\ChromeStorefront::jumlahNotifikasi($pengguna);
     $kataKunci = request()->query('q');
 
+    // CMP-19: indikator menu mengikuti halaman/filter yang sedang dibuka.
+    // `/` dipakai bersama oleh Beranda dan Katalog, jadi pembedanya query:
+    // `jenis=custom` = Kustom, filter katalog lain = Katalog, tanpa query = Beranda.
+    $ruteSekarang = request()->route()?->getName();
+    $jenisSekarang = request()->query('jenis');
+    $diBeranda = $ruteSekarang === 'home';
+    $adaFilterKatalog = request()->hasAny(['q', 'kategori_id', 'harga_min', 'harga_max', 'urut', 'jenis', 'page']);
+    $aktifKustom = $diBeranda && $jenisSekarang === 'custom';
+    $aktifKatalog = in_array($ruteSekarang, ['katalog.show', 'desain.editor', 'desain.preview'], true)
+        || ($diBeranda && ! $aktifKustom && $adaFilterKatalog);
+    $aktifBeranda = $diBeranda && ! $aktifKustom && ! $aktifKatalog;
+
     $navigasi = [
-        ['label' => 'Beranda', 'href' => route('home'), 'ikon' => 'house', 'aktif' => false],
-        ['label' => 'Katalog', 'href' => route('home'), 'ikon' => 'store', 'aktif' => true],
-        ['label' => 'Kustom', 'href' => route('home', ['jenis' => 'custom']), 'ikon' => 'gift', 'aktif' => false],
+        ['label' => 'Beranda', 'href' => route('home'), 'ikon' => 'house', 'aktif' => $aktifBeranda],
+        ['label' => 'Katalog', 'href' => route('home'), 'ikon' => 'store', 'aktif' => $aktifKatalog],
+        ['label' => 'Kustom', 'href' => route('home', ['jenis' => 'custom']), 'ikon' => 'gift', 'aktif' => $aktifKustom],
         ['label' => 'Tentang', 'href' => null, 'ikon' => null, 'aktif' => false],
         ['label' => 'Bantuan', 'href' => null, 'ikon' => null, 'aktif' => false],
     ];

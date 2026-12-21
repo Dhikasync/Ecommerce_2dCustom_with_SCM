@@ -316,6 +316,12 @@ function pasangKatalog() {
     cari?.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') {
             sembunyikanSaran();
+        } else if (event.key === 'Enter') {
+            event.preventDefault();
+            clearTimeout(timerCari);
+            clearTimeout(timerSaran);
+            sembunyikanSaran();
+            muat(parameterForm());
         } else if (event.key === 'ArrowDown' && wadahSaran && !wadahSaran.hidden) {
             const pertama = wadahSaran.querySelector('button');
 
