@@ -6,6 +6,7 @@ import './detail-produk';
 import './tabs';
 import './editor-desain';
 import './preview-desain';
+import './keranjang';
 import { pasangIkon } from './icons';
 import { munculkan } from './motion';
 

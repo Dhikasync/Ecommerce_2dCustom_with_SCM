@@ -9,6 +9,7 @@ use App\Models\Design;
 use App\Models\Produk\Variant;
 use App\Support\GambarPublik;
 use App\Support\MasalahItemKeranjang;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -31,24 +32,35 @@ class KeranjangController extends Controller
     private const PESAN_CUSTOM_TANPA_PREVIEW = 'Buka preview desain terlebih dahulu sebelum menambahkan ke keranjang';
 
     /** FR-CART-01 #1/#5, srs.md:513-514: produk jadi dan custom tidak dicampur. */
-    public function tampil(Request $request): JsonResponse
+    public function tampil(Request $request): JsonResponse|View
     {
         $item = CartItem::query()
             ->whereHas('cart', fn ($query) => $query->where('user_id', $request->user()->id))
-            ->with('variant.product')
+            ->with(['variant.product', 'design'])
             ->orderBy('id')
             ->get();
 
-        $data = [
-            'jadi' => $this->bagian($item->whereNull('design_id')->values()),
-            'custom' => $this->bagian($item->whereNotNull('design_id')->values()),
-        ];
+        $jadi = $item->whereNull('design_id')->values();
+        $custom = $item->whereNotNull('design_id')->values();
 
-        if ($item->isEmpty()) {
-            return response()->json(['message' => self::PESAN_KOSONG, 'data' => $data]);
+        if ($request->expectsJson()) {
+            $data = [
+                'jadi' => $this->bagian($jadi),
+                'custom' => $this->bagian($custom),
+            ];
+
+            if ($item->isEmpty()) {
+                return response()->json(['message' => self::PESAN_KOSONG, 'data' => $data]);
+            }
+
+            return response()->json(['data' => $data]);
         }
 
-        return response()->json(['data' => $data]);
+        return view('storefront.keranjang.index', [
+            'kosong' => $item->isEmpty(),
+            'jadi' => $this->bagianTampilan($jadi),
+            'custom' => $this->bagianTampilan($custom),
+        ]);
     }
 
     /** FR-CART-01 #1/#2, srs.md:513-514: periksa MOQ dan Stok Tersedia saat masuk. */
@@ -233,6 +245,43 @@ class KeranjangController extends Controller
             'items' => $baris,
             'total' => array_sum(array_column($baris, 'subtotal')),
             // Skenario #2: satu item bermasalah menahan checkout seluruh bagian.
+            'bisa_checkout' => $baris !== []
+                && collect($baris)->every(fn (array $satu) => $satu['label'] === null),
+        ];
+    }
+
+    /**
+     * Data bagian untuk halaman Blade: bentuk JSON ditambah info tampilan
+     * (preview desain, URL editor, MOQ, stok) yang tidak perlu ikut JSON.
+     *
+     * @param  Collection<int, CartItem>  $item
+     * @return array<string, mixed>
+     */
+    private function bagianTampilan(Collection $item): array
+    {
+        $baris = $item->map(function (CartItem $satu) {
+            $varian = $satu->variant;
+            $desain = $satu->design;
+            $produk = $varian->product;
+            $queryEdit = array_filter([
+                'variant_id' => $varian->id,
+                'quantity' => $satu->quantity,
+                'template_id' => $desain?->template_id,
+            ], fn ($nilai) => $nilai !== null && $nilai !== '');
+
+            return $this->ringkas($satu) + [
+                'moq' => $varian->moq,
+                'stok_tersedia' => $varian->stok_tersedia,
+                'preview_url' => $desain === null ? null : GambarPublik::url($desain->preview_gambar),
+                'edit_url' => $desain === null
+                    ? null
+                    : route('desain.editor', array_merge(['product' => $produk->id], $queryEdit)),
+            ];
+        })->values()->all();
+
+        return [
+            'items' => $baris,
+            'total' => array_sum(array_column($baris, 'subtotal')),
             'bisa_checkout' => $baris !== []
                 && collect($baris)->every(fn (array $satu) => $satu['label'] === null),
         ];
