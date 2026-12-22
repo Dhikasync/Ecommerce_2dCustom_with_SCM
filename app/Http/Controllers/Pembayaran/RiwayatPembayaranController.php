@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Pembayaran;
 use App\Http\Controllers\Controller;
 use App\Models\Payment;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -18,7 +19,7 @@ class RiwayatPembayaranController extends Controller
     private const PESAN_TIDAK_DITEMUKAN = 'Pembayaran tidak ditemukan';
 
     /** AC #1: daftar transaksi milik User, terbaru dulu. */
-    public function index(Request $request): JsonResponse
+    public function index(Request $request): JsonResponse|View|Response
     {
         $daftar = Payment::query()
             ->with('order:id,nomor_pesanan')
@@ -30,7 +31,13 @@ class RiwayatPembayaranController extends Controller
             ->map(fn (Payment $bayar): array => $this->baris($bayar))
             ->all();
 
-        return response()->json(['data' => $daftar]);
+        if ($request->expectsJson()) {
+            return response()->json(['data' => $daftar]);
+        }
+
+        return response()->view('storefront.profil.riwayat-pembayaran', [
+            'pembayaran' => $daftar,
+        ])->header('Cache-Control', 'no-store, private');
     }
 
     /**
