@@ -9,6 +9,8 @@ import './preview-desain';
 import './keranjang';
 import './checkout';
 import './pesanan';
+import './profil';
+import './alamat';
 import { pasangIkon } from './icons';
 import { munculkan } from './motion';
 

@@ -7,8 +7,10 @@ use App\Models\Auth\User;
 use App\Models\Profil\Address;
 use App\Rules\NomorTelepon;
 use App\Services\Profil\LokasiDitawarkan;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -24,7 +26,7 @@ class AlamatController extends Controller
     private const PESAN_LOKASI_TIDAK_DIKENAL = 'Lokasi tidak ditemukan, coba kata kunci lain';
 
     /** FR-PROF-01 #1 */
-    public function daftar(Request $request): JsonResponse
+    public function daftar(Request $request): JsonResponse|View|Response
     {
         $alamat = $request->user()
             ->addresses()
@@ -34,7 +36,13 @@ class AlamatController extends Controller
             ->map(fn (Address $item) => $item->ringkas())
             ->all();
 
-        return response()->json(['data' => $alamat]);
+        if ($request->expectsJson()) {
+            return response()->json(['data' => $alamat]);
+        }
+
+        return response()->view('storefront.profil.alamat', [
+            'alamat' => $alamat,
+        ])->header('Cache-Control', 'no-store, private');
     }
 
     /** FR-PROF-01 #4: alamat pertama otomatis jadi utama. */

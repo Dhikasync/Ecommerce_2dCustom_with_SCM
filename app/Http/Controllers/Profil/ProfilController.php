@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Profil;
 use App\Http\Controllers\Controller;
 use App\Models\Auth\User;
 use App\Rules\NomorTelepon;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -22,11 +24,19 @@ class ProfilController extends Controller
     private const PESAN_EMAIL_TERPAKAI = 'Email sudah digunakan';
 
     /** FR-PROF-01 #1; `pending_email` tambahan di luar dokumen agar perubahan tertunda terlihat. */
-    public function tampil(Request $request): JsonResponse
+    public function tampil(Request $request): JsonResponse|View|Response
     {
-        return response()->json([
-            'data' => $this->dataProfil($request->user()),
-        ]);
+        $profil = $this->dataProfil($request->user());
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'data' => $profil,
+            ]);
+        }
+
+        return response()->view('storefront.profil.index', [
+            'profil' => $profil,
+        ])->header('Cache-Control', 'no-store, private');
     }
 
     /** FR-PROF-01 #2, #3, #10 */
@@ -128,23 +138,23 @@ class ProfilController extends Controller
     }
 
     /** FR-AUTH-06 #7: tanpa `auth`, keamanan bertumpu pada tanda tangan URL dan hash token. */
-    public function konfirmasiEmail(Request $request, string $id, string $hash): JsonResponse
+    public function konfirmasiEmail(Request $request, string $id, string $hash): JsonResponse|View|Response
     {
         $user = User::find($id);
 
         if (! $user || ! $user->pending_email || ! hash_equals(sha1($user->pending_email), $hash)) {
-            return response()->json(['message' => 'Tautan konfirmasi tidak valid'], 403);
+            return $this->responsVerifikasi($request, 403, 'Tautan konfirmasi tidak valid');
         }
 
         $token = (string) $request->query('token', '');
 
         if (! $user->pending_email_token || ! hash_equals($user->pending_email_token, hash('sha256', $token))) {
-            return response()->json(['message' => 'Tautan konfirmasi tidak valid'], 403);
+            return $this->responsVerifikasi($request, 403, 'Tautan konfirmasi tidak valid');
         }
 
         // Alamat baru bisa saja sudah dipakai akun lain setelah permintaan dibuat.
         if (User::where('email', $user->pending_email)->whereKeyNot($user->getKey())->exists()) {
-            return response()->json(['message' => self::PESAN_EMAIL_TERPAKAI], 409);
+            return $this->responsVerifikasi($request, 409, self::PESAN_EMAIL_TERPAKAI);
         }
 
         $user->forceFill([
@@ -156,10 +166,32 @@ class ProfilController extends Controller
             'email_verification_token' => null,
         ])->save();
 
-        return response()->json([
-            'message' => 'Email berhasil diubah',
-            'email' => $user->email,
-        ]);
+        return $this->responsVerifikasi(
+            $request,
+            200,
+            'Email berhasil diubah',
+            ['email' => $user->email],
+            $user->email,
+        );
+    }
+
+    /** JSON tetap sama untuk klien; browser mendapat halaman hasil verifikasi. */
+    private function responsVerifikasi(
+        Request $request,
+        int $status,
+        string $pesan,
+        array $dataJson = [],
+        ?string $email = null,
+    ): JsonResponse|View|Response {
+        if ($request->expectsJson()) {
+            return response()->json(array_merge(['message' => $pesan], $dataJson), $status);
+        }
+
+        return response()->view('storefront.profil.verifikasi-email', [
+            'berhasil' => $status === 200,
+            'pesan' => $pesan,
+            'email' => $email,
+        ], $status)->header('Cache-Control', 'no-store, private');
     }
 
     private function dataProfil(User $user): array
