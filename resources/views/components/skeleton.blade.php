@@ -118,7 +118,41 @@
             <div class="skeleton-shimmer h-12 w-full rounded-pill"></div>
         </div>
     </div>
-    @elseif ($type === 'preview')
+    @elseif ($type === 'pesanan')
+    {{-- CMP-11 Skeleton Loaders varian detail pesanan: konten kiri + ringkasan kanan. --}}
+    <div
+        data-skeleton-pesanan
+        role="status"
+        aria-busy="true"
+        aria-label="Memuat detail pesanan"
+        class="grid grid-cols-1 gap-8 lg:grid-cols-3"
+    >
+        <div aria-hidden="true" class="space-y-6 lg:col-span-2">
+            <div class="rounded-card border border-border bg-white p-5">
+                <div class="skeleton-shimmer h-6 w-2/3 rounded-sm"></div>
+                <div class="mt-4 space-y-4">
+                    @for ($i = 0; $i < 4; $i++)
+                        <div class="skeleton-shimmer h-12 w-full rounded-input"></div>
+                    @endfor
+                </div>
+            </div>
+            <div class="rounded-card border border-border bg-white p-5">
+                <div class="skeleton-shimmer h-5 w-1/3 rounded-sm"></div>
+                <div class="mt-4 space-y-3">
+                    @for ($i = 0; $i < 2; $i++)
+                        <div class="skeleton-shimmer h-20 w-full rounded-input"></div>
+                    @endfor
+                </div>
+            </div>
+        </div>
+        <div aria-hidden="true" class="space-y-4 rounded-card border border-border bg-white p-5 lg:col-span-1">
+            <div class="skeleton-shimmer h-5 w-1/2 rounded-sm"></div>
+            <div class="skeleton-shimmer h-4 w-full rounded-sm"></div>
+            <div class="skeleton-shimmer h-4 w-3/4 rounded-sm"></div>
+            <div class="skeleton-shimmer h-12 w-full rounded-pill"></div>
+        </div>
+    </div>
+@elseif ($type === 'preview')
     {{-- CMP-11 Skeleton Loaders varian preview: frame render besar + detail di samping. --}}
     <div
         data-skeleton-preview
