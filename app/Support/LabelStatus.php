@@ -33,6 +33,7 @@ final class LabelStatus
 
     /** @var array<string, array{label: string, ikon: string, warna: string}> */
     public const DESAIN = [
+        'draft' => ['label' => 'Draft', 'ikon' => 'pencil', 'warna' => 'info'],
         'tidak_ada' => ['label' => 'Tidak Ada', 'ikon' => 'minus', 'warna' => 'muted'],
         'menunggu_validasi' => ['label' => 'Menunggu Validasi', 'ikon' => 'clock', 'warna' => 'info'],
         'disetujui' => ['label' => 'Disetujui', 'ikon' => 'circle-check', 'warna' => 'success'],

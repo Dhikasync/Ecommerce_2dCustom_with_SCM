@@ -11,6 +11,7 @@ import './checkout';
 import './pesanan';
 import './profil';
 import './alamat';
+import './daftar-draft';
 import { pasangIkon } from './icons';
 import { munculkan } from './motion';
 

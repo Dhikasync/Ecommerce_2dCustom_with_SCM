@@ -71,14 +71,14 @@ class RiwayatPembayaranStorefrontTest extends TestCase
         // CMP-13: tab Riwayat Pembayaran aktif di navigasi profil.
         $nav = $xpath->query('//*[@data-nav-profil]')->item(0);
         $this->assertNotNull($nav);
-        $this->assertSame(4, $xpath->query('.//a[@data-tab-profil]', $nav)->length);
+        $this->assertSame(5, $xpath->query('.//a[@data-tab-profil]', $nav)->length);
 
         $tabAktif = $xpath->query('.//a[@data-tab-profil="pembayaran"]', $nav)->item(0);
         $this->assertNotNull($tabAktif);
         $this->assertSame('page', $tabAktif->getAttribute('aria-current'));
         $this->assertSame(route('riwayat-pembayaran.index'), $tabAktif->getAttribute('href'));
 
-        foreach (['profil', 'alamat', 'pesanan'] as $kunci) {
+        foreach (['profil', 'alamat', 'pesanan', 'draft'] as $kunci) {
             $tab = $xpath->query('.//a[@data-tab-profil="'.$kunci.'"]', $nav)->item(0);
             $this->assertNotNull($tab);
             $this->assertFalse($tab->hasAttribute('aria-current'));
