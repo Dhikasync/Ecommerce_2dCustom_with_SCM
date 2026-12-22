@@ -12,7 +12,7 @@ use Tests\TestCase;
  * S-PROF-01 langkah 1/7: kerangka Profil User + halaman "Profil Saya" baca saja.
  * - Tamu diarahkan ke login.
  * - Browser mendapat halaman Blade; permintaan JSON tetap mendapat kontrak lama.
- * - Sidebar/tab profil: Profil Saya, Daftar Alamat, Pesanan Saya, Riwayat Pembayaran.
+ * - Sidebar/tab profil: Profil Saya, Daftar Alamat, Pesanan Saya, Riwayat Pembayaran, Draft Desain.
  * - Data diri (nama, telepon, email, foto/inisial) dan pending_email tampil.
  */
 class ProfilStorefrontTest extends TestCase
@@ -54,10 +54,11 @@ class ProfilStorefrontTest extends TestCase
             'alamat' => route('alamat.index'),
             'pesanan' => route('pesanan.index'),
             'pembayaran' => route('riwayat-pembayaran.index'),
+            'draft' => route('desain.index'),
         ];
 
         $tautan = $xpath->query('.//a[@data-tab-profil]', $nav);
-        $this->assertSame(4, $tautan->length);
+        $this->assertSame(5, $tautan->length);
 
         foreach ($tautan as $satu) {
             $kunci = $satu->getAttribute('data-tab-profil');
@@ -75,6 +76,7 @@ class ProfilStorefrontTest extends TestCase
         $this->assertStringContainsString('Daftar Alamat', $xpath->query('.//a[@data-tab-profil="alamat"]', $nav)->item(0)->textContent);
         $this->assertStringContainsString('Pesanan Saya', $xpath->query('.//a[@data-tab-profil="pesanan"]', $nav)->item(0)->textContent);
         $this->assertStringContainsString('Riwayat Pembayaran', $xpath->query('.//a[@data-tab-profil="pembayaran"]', $nav)->item(0)->textContent);
+        $this->assertStringContainsString('Draft Desain', $xpath->query('.//a[@data-tab-profil="draft"]', $nav)->item(0)->textContent);
 
         $this->assertStringContainsString(
             'Budi Santoso',

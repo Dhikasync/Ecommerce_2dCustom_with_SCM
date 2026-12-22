@@ -56,7 +56,7 @@ class AlamatStorefrontTest extends TestCase
 
         $nav = $xpath->query('//*[@data-nav-profil]')->item(0);
         $this->assertNotNull($nav);
-        $this->assertSame(4, $xpath->query('.//a[@data-tab-profil]', $nav)->length);
+        $this->assertSame(5, $xpath->query('.//a[@data-tab-profil]', $nav)->length);
 
         $tabAlamat = $xpath->query('.//a[@data-tab-profil="alamat"]', $nav)->item(0);
         $this->assertNotNull($tabAlamat);

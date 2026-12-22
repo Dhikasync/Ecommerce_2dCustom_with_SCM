@@ -231,6 +231,13 @@
                         Pesanan Saya
                     </a>
                     <a
+                        href="{{ route('desain.index') }}"
+                        class="flex min-h-[44px] items-center gap-3 rounded-input px-3 text-base text-text hover:bg-blush-light"
+                    >
+                        <i data-lucide="layers" class="h-5 w-5 shrink-0" aria-hidden="true"></i>
+                        Draft Desain
+                    </a>
+                    <a
                         href="{{ route('notifikasi.index') }}"
                         class="flex min-h-[44px] items-center gap-3 rounded-input px-3 text-base text-text hover:bg-blush-light"
                     >

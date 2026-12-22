@@ -33,6 +33,12 @@ class DesainController extends Controller
 
     private const PESAN_TIDAK_BISA_DIUBAH = 'Desain ini tidak dapat diubah lagi';
 
+    private const PESAN_TIDAK_BISA_DIHAPUS = 'Desain ini tidak dapat dihapus';
+
+    private const PESAN_TERHUBUNG_PESANAN = 'Desain yang sudah terhubung ke pesanan tidak dapat dihapus';
+
+    private const PESAN_DRAFT_DIHAPUS = 'Draft desain berhasil dihapus';
+
     private const PESAN_SEDANG_DICETAK = 'Desain tidak dapat diubah karena pesanan sedang dalam proses cetak';
 
     /** FR-CDSN-04 #4: dokumen hanya meminta "pesan error", kalimat ini dipilih di sini. */
@@ -44,17 +50,54 @@ class DesainController extends Controller
     private const STATUS_BISA_DIUBAH = ['draft', 'perlu_revisi'];
 
     /** FR-CDSN-02 #10: daftar draft milik User yang sedang login. */
-    public function daftar(Request $request): JsonResponse
+    public function daftar(Request $request): JsonResponse|View|Response
     {
-        $data = Design::query()
+        $semua = Design::query()
             ->where('user_id', $request->user()->id)
-            ->with('template:id,nama,file,lebar_kanvas,tinggi_kanvas,area_x,area_y,area_lebar,area_tinggi')
+            ->with([
+                'template:id,nama,file,lebar_kanvas,tinggi_kanvas,area_x,area_y,area_lebar,area_tinggi,product_id',
+                'template.product:id,nama',
+                'variant:id,sku,ukuran,warna,ketebalan',
+            ])
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
-            ->get()
-            ->map(fn (Design $desain) => $this->ringkas($desain, denganData: false));
+            ->get();
 
-        return response()->json(['data' => $data]);
+        if ($request->expectsJson()) {
+            return response()->json([
+                'data' => $semua->map(fn (Design $desain) => $this->ringkas($desain, denganData: false)),
+            ]);
+        }
+
+        // S-CDSN-03: layar hanya menampilkan desain yang masih bisa dilanjutkan;
+        // status lain tetap tersedia lewat respons JSON di atas.
+        $draft = $semua
+            ->filter(fn (Design $desain): bool => in_array($desain->status, self::STATUS_BISA_DIUBAH, true))
+            ->map(function (Design $desain): array {
+                $varian = collect([
+                    $desain->variant?->ukuran,
+                    $desain->variant?->warna,
+                    $desain->variant?->ketebalan,
+                ])->filter(fn ($nilai): bool => filled($nilai))->implode(' / ');
+
+                return [
+                    'id' => $desain->id,
+                    'status' => $desain->status,
+                    'versi' => $desain->versi,
+                    'produk_id' => $desain->template?->product_id,
+                    'produk_nama' => $desain->template?->product?->nama ?? 'Produk tidak tersedia',
+                    'template_id' => $desain->template_id,
+                    'variant_id' => $desain->variant_id,
+                    'varian' => $varian !== '' ? $varian : '-',
+                    'preview_gambar' => GambarPublik::url($desain->preview_gambar),
+                    'diperbarui_pada' => $desain->updated_at?->toIso8601String(),
+                ];
+            })
+            ->values();
+
+        return response()->view('storefront.profil.daftar-draft', [
+            'draft' => $draft,
+        ])->header('Cache-Control', 'no-store, private');
     }
 
     /** FR-CDSN-02 #10: muat ulang elemen terakhir beserta catatan revisi. */
@@ -318,6 +361,19 @@ class DesainController extends Controller
         }
 
         $diminta = $request->integer('template_id');
+        $draftDiminta = null;
+        $draftId = $request->integer('draft_id');
+
+        if ($request->user() !== null && $draftId > 0) {
+            $draftDiminta = Design::query()
+                ->where('user_id', $request->user()->id)
+                ->whereIn('status', self::STATUS_BISA_DIUBAH)
+                ->whereHas('template', fn ($query) => $query
+                    ->where('product_id', $produk->id)
+                    ->where('is_aktif', true))
+                ->with('template')
+                ->find($draftId);
+        }
 
         if ($diminta > 0) {
             $template = $produk->templates()
@@ -333,6 +389,12 @@ class DesainController extends Controller
                     route('katalog.show', $produk->id)
                 );
             }
+
+            if ($draftDiminta !== null && $draftDiminta->template_id !== $template->id) {
+                $draftDiminta = null;
+            }
+        } elseif ($draftDiminta !== null) {
+            $template = $draftDiminta->template;
         } else {
             $template = $produk->templates()
                 ->where('is_aktif', true)
@@ -349,14 +411,20 @@ class DesainController extends Controller
             }
         }
 
-        $draft = $request->user() === null ? null : Design::query()
-            ->where('user_id', $request->user()->id)
-            ->where('template_id', $template->id)
-            ->whereIn('status', self::STATUS_BISA_DIUBAH)
-            ->with('template')
-            ->orderByDesc('updated_at')
-            ->orderByDesc('id')
-            ->first();
+        if ($draftDiminta !== null) {
+            $draft = $draftDiminta;
+        } elseif ($request->user() === null) {
+            $draft = null;
+        } else {
+            $draft = Design::query()
+                ->where('user_id', $request->user()->id)
+                ->where('template_id', $template->id)
+                ->whereIn('status', self::STATUS_BISA_DIUBAH)
+                ->with('template')
+                ->orderByDesc('updated_at')
+                ->orderByDesc('id')
+                ->first();
+        }
 
         $varian = $this->varianEditor($request, $produk);
         $jumlah = $this->jumlahEditor($request, $varian);
@@ -556,6 +624,32 @@ class DesainController extends Controller
             'message' => 'Desain berhasil disimpan',
             'data' => $this->ringkas($desain->fresh('template'), denganData: true),
         ]);
+    }
+
+    /**
+     * S-CDSN-03: hapus draft milik User. Hanya status yang masih bisa
+     * dilanjutkan yang boleh dihapus, dan desain yang sudah menempel ke item
+     * pesanan ditolak supaya riwayat pesanan tidak kehilangan rujukan.
+     */
+    public function hapus(Request $request, int $id): JsonResponse
+    {
+        $desain = $this->milikUser($request, $id);
+
+        if ($desain === null) {
+            return $this->tidakDitemukan();
+        }
+
+        if (! in_array($desain->status, self::STATUS_BISA_DIUBAH, true)) {
+            return response()->json(['message' => self::PESAN_TIDAK_BISA_DIHAPUS], 422);
+        }
+
+        if ($desain->orderItems()->exists()) {
+            return response()->json(['message' => self::PESAN_TERHUBUNG_PESANAN], 422);
+        }
+
+        $desain->delete();
+
+        return response()->json(['message' => self::PESAN_DRAFT_DIHAPUS]);
     }
 
     /** FR-ORDR-03 #4: Admin menyunting desain pesanan sebelum cetak. */

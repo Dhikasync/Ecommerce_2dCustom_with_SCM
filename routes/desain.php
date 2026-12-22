@@ -86,6 +86,11 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->whereNumber('id')
         ->name('desain.update');
 
+    // S-CDSN-03: hapus draft milik User dari Daftar Draft Desain.
+    Route::delete('/desain/{id}', [DesainController::class, 'hapus'])
+        ->whereNumber('id')
+        ->name('desain.destroy');
+
     // FR-CDSN-04 #1: halaman preview (UC-19). Hanya membaca, jadi tidak
     // dibatasi status; yang dijaga adalah kepemilikan desainnya.
     Route::get('/desain/{id}/preview', [DesainController::class, 'preview'])

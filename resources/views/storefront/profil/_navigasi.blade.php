@@ -4,6 +4,7 @@
         ['kunci' => 'alamat', 'label' => 'Daftar Alamat', 'href' => route('alamat.index'), 'ikon' => 'map-pin'],
         ['kunci' => 'pesanan', 'label' => 'Pesanan Saya', 'href' => route('pesanan.index'), 'ikon' => 'shopping-cart'],
         ['kunci' => 'pembayaran', 'label' => 'Riwayat Pembayaran', 'href' => route('riwayat-pembayaran.index'), 'ikon' => 'credit-card'],
+        ['kunci' => 'draft', 'label' => 'Draft Desain', 'href' => route('desain.index'), 'ikon' => 'layers'],
     ];
 @endphp
 

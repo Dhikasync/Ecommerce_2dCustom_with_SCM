@@ -162,7 +162,7 @@
         class="grid grid-cols-1 gap-6 md:grid-cols-[200px_minmax(0,1fr)] lg:grid-cols-[240px_minmax(0,1fr)]"
     >
         <div aria-hidden="true" class="flex gap-2 overflow-hidden md:flex-col md:overflow-visible">
-            @for ($i = 0; $i < 4; $i++)
+            @for ($i = 0; $i < 5; $i++)
                 <div class="skeleton-shimmer h-11 w-32 shrink-0 rounded-input md:w-full"></div>
             @endfor
         </div>
@@ -189,7 +189,7 @@
         class="grid grid-cols-1 gap-6 md:grid-cols-[200px_minmax(0,1fr)] lg:grid-cols-[240px_minmax(0,1fr)]"
     >
         <div aria-hidden="true" class="flex gap-2 overflow-hidden md:flex-col md:overflow-visible">
-            @for ($i = 0; $i < 4; $i++)
+            @for ($i = 0; $i < 5; $i++)
                 <div class="skeleton-shimmer h-11 w-32 shrink-0 rounded-input md:w-full"></div>
             @endfor
         </div>
@@ -218,7 +218,7 @@
         class="grid grid-cols-1 gap-6 md:grid-cols-[200px_minmax(0,1fr)] lg:grid-cols-[240px_minmax(0,1fr)]"
     >
         <div aria-hidden="true" class="flex gap-2 overflow-hidden md:flex-col md:overflow-visible">
-            @for ($i = 0; $i < 4; $i++)
+            @for ($i = 0; $i < 5; $i++)
                 <div class="skeleton-shimmer h-11 w-32 shrink-0 rounded-input md:w-full"></div>
             @endfor
         </div>
@@ -241,6 +241,40 @@
                         @endfor
                     </div>
                     <div class="skeleton-shimmer h-11 w-44 rounded-pill"></div>
+                </div>
+            @endfor
+        </div>
+    </div>
+    @elseif ($type === 'draft')
+    {{-- CMP-11 Skeleton Loaders varian daftar draft: sidebar kiri + kartu draft kanan. --}}
+    <div
+        data-skeleton-draft
+        role="status"
+        aria-busy="true"
+        aria-label="Memuat daftar draft desain"
+        class="grid grid-cols-1 gap-6 md:grid-cols-[200px_minmax(0,1fr)] lg:grid-cols-[240px_minmax(0,1fr)]"
+    >
+        <div aria-hidden="true" class="flex gap-2 overflow-hidden md:flex-col md:overflow-visible">
+            @for ($i = 0; $i < 5; $i++)
+                <div class="skeleton-shimmer h-11 w-32 shrink-0 rounded-input md:w-full"></div>
+            @endfor
+        </div>
+        <div aria-hidden="true" class="space-y-4">
+            @for ($i = 0; $i < 2; $i++)
+                <div class="space-y-3 rounded-card border border-border bg-white p-5 md:p-6">
+                    <div class="flex flex-col gap-4 sm:flex-row sm:items-start">
+                        <div class="skeleton-shimmer aspect-[4/3] w-full shrink-0 rounded-input sm:w-44"></div>
+                        <div class="min-w-0 flex-1 space-y-3">
+                            <div class="skeleton-shimmer h-6 w-2/3 rounded-sm"></div>
+                            <div class="skeleton-shimmer h-4 w-1/2 rounded-sm"></div>
+                            <div class="skeleton-shimmer h-4 w-2/5 rounded-sm"></div>
+                            <div class="skeleton-shimmer h-7 w-28 rounded-pill"></div>
+                            <div class="flex flex-wrap gap-2 pt-2">
+                                <div class="skeleton-shimmer h-11 w-40 rounded-pill"></div>
+                                <div class="skeleton-shimmer h-11 w-32 rounded-pill"></div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             @endfor
         </div>
