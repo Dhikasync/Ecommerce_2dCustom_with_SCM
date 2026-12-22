@@ -8,6 +8,7 @@ import './editor-desain';
 import './preview-desain';
 import './keranjang';
 import './checkout';
+import './pesanan';
 import { pasangIkon } from './icons';
 import { munculkan } from './motion';
 

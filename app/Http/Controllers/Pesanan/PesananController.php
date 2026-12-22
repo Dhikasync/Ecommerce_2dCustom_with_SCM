@@ -8,10 +8,15 @@ use App\Models\OrderStatusHistory;
 use App\Services\Pesanan\KabarStatusPesanan;
 use App\Services\Pesanan\PembatalanPesanan;
 use App\Services\Profil\RajaOngkir;
+use App\Support\LabelStatus;
 use App\Support\PelacakanKurir;
 use App\Support\RingkasanPesanan;
+use App\Support\TimelinePesanan;
+use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Throwable;
@@ -34,41 +39,60 @@ class PesananController extends Controller
      * FR-ORDR-01 #1: daftar pesanan dengan filter status pesanan. Sembilan
      * nilai yang boleh datang dari Lampiran B, bukan daftar karangan.
      */
-    public function index(Request $request): JsonResponse
+    public function index(Request $request): JsonResponse|View|Response
     {
         $data = $request->validate([
             'status' => ['sometimes', 'string', Rule::in(Order::STATUS)],
         ]);
 
+        $status = $data['status'] ?? null;
+
         $daftar = Order::query()
             // NFR-SEC-03: User hanya melihat pesanannya sendiri.
             ->where('user_id', $request->user()->id)
-            ->when($data['status'] ?? null, fn ($query, $status) => $query->where('status', $status))
+            ->when($status, fn ($query, $nilai) => $query->where('status', $nilai))
             // Status pembayaran dan desain diturunkan dari relasi ini; tanpa
             // eager load, satu baris daftar berarti dua query tambahan.
-            ->with('orderItems.design', 'latestPayment')
+            ->with('orderItems.design', 'orderItems.variant.product', 'latestPayment')
             ->latest('id')
             ->get();
 
-        return response()->json([
-            'data' => $daftar->map(fn (Order $pesanan) => RingkasanPesanan::untukDaftar($pesanan))->all(),
-        ]);
+        if ($request->expectsJson()) {
+            return response()->json([
+                'data' => $daftar->map(fn (Order $pesanan) => RingkasanPesanan::untukDaftar($pesanan))->all(),
+            ]);
+        }
+
+        return response()->view('storefront.pesanan.index', [
+            'daftar' => $daftar->map(fn (Order $pesanan) => RingkasanPesanan::untukDaftar($pesanan))->all(),
+            'statusAktif' => $status,
+            'filter' => LabelStatus::filterPesanan(),
+            'adaPesananLain' => $status !== null
+                && $daftar->isEmpty()
+                && Order::query()->where('user_id', $request->user()->id)->exists(),
+        ])->header('Cache-Control', 'no-store, private');
     }
 
     /**
      * FR-ORDR-01 #2 + FR-ORDR-04 #3: detail pesanan beserta kabar pelacakan.
      */
-    public function show(Request $request, string $nomor): JsonResponse
+    public function show(Request $request, string $nomor): JsonResponse|View|Response|RedirectResponse
     {
         $pesanan = Order::query()
             ->where('nomor_pesanan', $nomor)
             // NFR-SEC-03: nomor pesanan User lain dijawab seperti nomor asing.
             ->where('user_id', $request->user()->id)
-            ->with(['orderItems.design', 'orderItems.review', 'latestPayment', 'courier', 'statusHistories.changedBy'])
+            ->with(['orderItems.design', 'orderItems.variant.product', 'orderItems.review', 'latestPayment', 'payments' => fn ($query) => $query->orderByDesc('created_at')->orderByDesc('id'), 'courier', 'statusHistories.changedBy'])
             ->first();
 
         if (! $pesanan) {
-            return response()->json(['message' => self::PESAN_TIDAK_DITEMUKAN], 404);
+            if ($request->expectsJson()) {
+                return response()->json(['message' => self::PESAN_TIDAK_DITEMUKAN], 404);
+            }
+
+            return redirect()
+                ->route('pesanan.index')
+                ->with('error', self::PESAN_TIDAK_DITEMUKAN);
         }
 
         $data = RingkasanPesanan::untukDetail($pesanan);
@@ -92,7 +116,14 @@ class PesananController extends Controller
             }
         }
 
-        return response()->json(['data' => $data]);
+        if ($request->expectsJson()) {
+            return response()->json(['data' => $data]);
+        }
+
+        return response()->view('storefront.pesanan.show', [
+            'pesanan' => $data,
+            'timeline' => TimelinePesanan::langkah($pesanan, $data),
+        ])->header('Cache-Control', 'no-store, private');
     }
 
     /** @param array<string, mixed> $data */
