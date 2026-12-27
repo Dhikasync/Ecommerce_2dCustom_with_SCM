@@ -26,7 +26,7 @@
             @if ($required) required aria-required="true" @endif
             @if ($autocomplete) autocomplete="{{ $autocomplete }}" @endif
             @if ($error) aria-invalid="true" aria-describedby="{{ $id }}-error" @endif
-            {{ $attributes->merge(['class' => 'h-12 w-full rounded-input border bg-white pr-12 pl-4 text-base text-text placeholder:text-text-muted focus:border-maroon focus:outline-none focus:ring-2 focus:ring-maroon/30 '.($error ? 'border-danger' : 'border-border')]) }}
+            {{ $attributes->merge(['class' => 'h-12 w-full rounded-input border bg-white pr-12 pl-4 text-base text-text placeholder:text-text-muted focus:border-maroon '.($error ? 'border-danger' : 'border-border')]) }}
         >
 
         <button

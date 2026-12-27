@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Produk\Category;
 use App\Models\Produk\Product;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -33,9 +34,15 @@ class KategoriController extends Controller
     }
 
     /** FR-PROD-02. */
-    public function simpan(Request $request): JsonResponse
+    public function simpan(Request $request): JsonResponse|RedirectResponse
     {
         $kategori = Category::create($this->validasi($request));
+
+        if (! $request->expectsJson()) {
+            return redirect()
+                ->route('produk.index')
+                ->with('success', 'Kategori berhasil ditambahkan');
+        }
 
         return response()->json([
             'message' => 'Kategori berhasil ditambahkan',
@@ -44,15 +51,25 @@ class KategoriController extends Controller
     }
 
     /** FR-PROD-02. */
-    public function ubah(Request $request, int $id): JsonResponse
+    public function ubah(Request $request, int $id): JsonResponse|RedirectResponse
     {
         $kategori = Category::find($id);
 
         if (! $kategori) {
+            if (! $request->expectsJson()) {
+                abort(404, self::PESAN_TIDAK_DITEMUKAN);
+            }
+
             return $this->tidakDitemukan();
         }
 
         $kategori->update($this->validasi($request, $kategori));
+
+        if (! $request->expectsJson()) {
+            return redirect()
+                ->route('produk.index')
+                ->with('success', 'Kategori berhasil diubah');
+        }
 
         return response()->json([
             'message' => 'Kategori berhasil diubah',
@@ -64,19 +81,35 @@ class KategoriController extends Controller
      * srs.md:407. ON DELETE RESTRICT pada `products.category_id` menjadi
      * jaring pengaman terakhir kalau pemeriksaan ini terlewat.
      */
-    public function hapus(int $id): JsonResponse
+    public function hapus(Request $request, int $id): JsonResponse|RedirectResponse
     {
         $kategori = Category::find($id);
 
         if (! $kategori) {
+            if (! $request->expectsJson()) {
+                abort(404, self::PESAN_TIDAK_DITEMUKAN);
+            }
+
             return $this->tidakDitemukan();
         }
 
         if (Product::where('category_id', $kategori->id)->exists()) {
+            if (! $request->expectsJson()) {
+                return redirect()
+                    ->route('produk.index')
+                    ->with('error', self::PESAN_TERPAKAI);
+            }
+
             return response()->json(['message' => self::PESAN_TERPAKAI], 422);
         }
 
         $kategori->delete();
+
+        if (! $request->expectsJson()) {
+            return redirect()
+                ->route('produk.index')
+                ->with('success', 'Kategori berhasil dihapus');
+        }
 
         return response()->json(['message' => 'Kategori berhasil dihapus']);
     }

@@ -1,6 +1,34 @@
-@props(['type' => 'card', 'jumlah' => 6])
+@props(['type' => 'card', 'jumlah' => 6, 'label' => null])
 
-@if ($type === 'detail')
+@if ($type === 'tabel')
+    {{-- CMP-11 Skeleton Loaders varian tabel admin CMP-14: baris dan kolom sama seperti tabel aslinya. --}}
+    <div
+        data-skeleton-tabel
+        role="status"
+        aria-busy="true"
+        aria-label="{{ $label ?? 'Memuat tabel' }}"
+        class="mt-6 overflow-hidden rounded-card border border-border bg-white shadow-card"
+    >
+        <div aria-hidden="true" class="min-w-[760px]">
+            <div class="flex items-center gap-4 bg-blush-light px-4 py-3">
+                @for ($i = 0; $i < 5; $i++)
+                    <div class="skeleton-shimmer h-4 flex-1 rounded-sm"></div>
+                @endfor
+            </div>
+            <div class="divide-y divide-border">
+                @for ($i = 0; $i < $jumlah; $i++)
+                    <div data-skeleton-baris-tabel class="flex items-center gap-4 px-4 py-3">
+                        <div class="skeleton-shimmer h-10 w-10 shrink-0 rounded-input"></div>
+                        <div class="skeleton-shimmer h-4 flex-1 rounded-sm"></div>
+                        <div class="skeleton-shimmer h-4 w-24 rounded-sm"></div>
+                        <div class="skeleton-shimmer h-4 w-20 rounded-sm"></div>
+                        <div class="skeleton-shimmer h-8 w-24 rounded-pill"></div>
+                    </div>
+                @endfor
+            </div>
+        </div>
+    </div>
+    @elseif ($type === 'detail')
     {{-- CMP-11 Skeleton Loaders varian detail: galeri kiri + info kanan, bentuk sama seperti S-KTLG-02. --}}
     <div
         data-skeleton-detail

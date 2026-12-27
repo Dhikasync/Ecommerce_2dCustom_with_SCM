@@ -7,6 +7,7 @@ use App\Mail\Auth\ResetPasswordMail;
 use App\Models\Auth\User;
 use App\Rules\NomorTelepon;
 use App\Support\BatasPermintaan;
+use App\Support\HalamanUtama;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -139,6 +140,12 @@ class AuthController extends Controller
         return view('storefront.auth.login');
     }
 
+    /** S-AUTH-01: halaman Login Admin (polos, topbar gelap, kartu tengah). */
+    public function showAdminLogin()
+    {
+        return view('admin.auth.login');
+    }
+
     /**
      * S-KTLG-02: Guest yang menekan CTA membawa return URL lewat `?redirect=`.
      * Hanya path relatif atau host aplikasi sendiri yang disimpan, supaya tidak
@@ -228,7 +235,7 @@ class AuthController extends Controller
         return response()->json([
             'message' => 'Login berhasil',
             'user' => $user->only(['id', 'name', 'email', 'role']),
-            'redirect' => $this->tujuanSetelahLogin($request),
+            'redirect' => $this->tujuanSetelahLogin($request, $user),
         ]);
     }
 
@@ -376,16 +383,21 @@ class AuthController extends Controller
         }
     }
 
-    /** FR-AUTH-03 #2: host di luar APP_URL diabaikan agar login tidak jadi open redirect. */
-    private function tujuanSetelahLogin(Request $request): string
+    /**
+     * FR-AUTH-01 #5, FR-AUTH-03 #2: host di luar APP_URL diabaikan agar login
+     * tidak jadi open redirect. Tanpa intended URL, tujuan mengikuti role:
+     * Admin Ecommerce ke produk, Admin SCM ke stok, user ke storefront.
+     */
+    private function tujuanSetelahLogin(Request $request, User $user): string
     {
-        $tujuan = (string) $request->session()->pull('url.intended', route('home'));
+        $tujuanBawaan = HalamanUtama::untuk($user);
+        $tujuan = (string) $request->session()->pull('url.intended', $tujuanBawaan);
 
         $hostTujuan = parse_url($tujuan, PHP_URL_HOST);
         $hostAplikasi = parse_url((string) config('app.url'), PHP_URL_HOST);
 
         if ($hostTujuan !== null && $hostAplikasi !== null && $hostTujuan !== $hostAplikasi) {
-            return route('home');
+            return $tujuanBawaan;
         }
 
         return $tujuan;

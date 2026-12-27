@@ -3,7 +3,9 @@
 use App\Http\Middleware\Auth\EnsureUserHasRole;
 use App\Http\Middleware\Auth\EnsureUserIsActive;
 use App\Support\BatasPermintaan;
+use App\Support\HalamanUtama;
 use App\Support\ProksiTerpercaya;
+use Illuminate\Auth\Middleware\RedirectIfAuthenticated;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -55,6 +57,12 @@ return Application::configure(basePath: dirname(__DIR__))
         // `X-Forwarded-Proto` dari proxy tepercaya harus dipercaya. Tanpa ini
         // setiap tautan kembali ke `http://` dan cookie `Secure` hilang.
         $middleware->trustProxies(at: ProksiTerpercaya::daftar());
+
+        // S-AUTH-01: akun yang sudah login dan membuka halaman guest
+        // (login/register) diarahkan ke halaman utama sesuai role-nya.
+        RedirectIfAuthenticated::redirectUsing(
+            fn (Request $request) => HalamanUtama::untuk($request->user()),
+        );
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // Tautan bertanda tangan ditolak sebelum controller berjalan. Tanpa
