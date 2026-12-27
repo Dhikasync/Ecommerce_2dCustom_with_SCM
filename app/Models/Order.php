@@ -24,6 +24,17 @@ class Order extends Model
         'dibatalkan',
     ];
 
+    /**
+     * FR-ORDR-03 #4 + FR-PAYM-02 #4: Admin masih boleh menyesuaikan desain
+     * pesanan selama status produksi belum mencapai Sedang Dicetak.
+     */
+    public const STATUS_BISA_EDIT_DESAIN = [
+        'menunggu_validasi',
+        'menunggu_revisi_desain',
+        'menunggu_pembayaran',
+        'diproses',
+    ];
+
     protected $fillable = [
         'user_id',
         'address_id',
@@ -82,6 +93,11 @@ class Order extends Model
     public function orderItems()
     {
         return $this->hasMany(OrderItem::class);
+    }
+
+    public function desainBisaDiubah(): bool
+    {
+        return in_array($this->status, self::STATUS_BISA_EDIT_DESAIN, true);
     }
 
     /** FR-PAYM-01 #3: satu pesanan boleh punya beberapa percobaan pembayaran. */

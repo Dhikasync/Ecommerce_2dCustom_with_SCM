@@ -307,6 +307,22 @@
             @endfor
         </div>
     </div>
+@elseif ($type === 'viewer')
+    {{-- CMP-11 Skeleton Loaders varian viewer validasi: bilah zoom + kanvas render besar. --}}
+    <div
+        data-skeleton-viewer
+        role="status"
+        aria-busy="true"
+        aria-label="Memuat viewer desain"
+        class="space-y-4"
+    >
+        <div aria-hidden="true" class="flex items-center gap-2">
+            <div class="skeleton-shimmer h-11 w-11 rounded-pill"></div>
+            <div class="skeleton-shimmer h-6 w-16 rounded-sm"></div>
+            <div class="skeleton-shimmer h-11 w-11 rounded-pill"></div>
+        </div>
+        <div class="skeleton-shimmer aspect-[4/3] w-full rounded-card border border-border"></div>
+    </div>
 @elseif ($type === 'preview')
     {{-- CMP-11 Skeleton Loaders varian preview: frame render besar + detail di samping. --}}
     <div

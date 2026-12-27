@@ -11,8 +11,12 @@ use App\Services\Desain\KabarValidasiDesain;
 use App\Services\Pembayaran\KabarPembayaran;
 use App\Support\GambarPublik;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\View\View;
 
 /**
  * FR-CDSN-05 #2/#3/#5, UC-18: antrean validasi desain untuk Admin Ecommerce.
@@ -39,43 +43,99 @@ class ValidasiDesainController extends Controller
     private const BATAS_HARI_KERJA = 2;
 
     /** FR-CDSN-05 #1: antrean validasi, yang paling lama menunggu di atas. */
-    public function daftar(): JsonResponse
+    public function daftar(Request $request): JsonResponse|View
     {
-        $data = Design::query()
+        if ($request->expectsJson()) {
+            $data = Design::query()
+                ->where('status', self::STATUS_ANTREAN)
+                ->with(['user:id,name', 'template:id,nama'])
+                ->orderByRaw('coalesce(diajukan_pada, updated_at)')
+                ->orderBy('id')
+                ->get()
+                ->map(fn (Design $desain) => $this->ringkas($desain));
+
+            return response()->json(['data' => $data]);
+        }
+
+        $daftar = Design::query()
             ->where('status', self::STATUS_ANTREAN)
-            ->with(['user:id,name', 'template:id,nama'])
+            ->with(['user:id,name', 'template.product:id,nama', 'variant.product:id,nama'])
             ->orderByRaw('coalesce(diajukan_pada, updated_at)')
             ->orderBy('id')
             ->get()
-            ->map(fn (Design $desain) => $this->ringkas($desain));
+            ->map(function (Design $desain): array {
+                $diajukan = $desain->diajukan_pada ?? $desain->updated_at ?? now();
+                $sekarang = now();
 
-        return response()->json(['data' => $data]);
+                return [
+                    'id' => $desain->id,
+                    'user_nama' => $desain->user?->name ?? '-',
+                    'produk_nama' => $desain->template?->product?->nama
+                        ?? $desain->variant?->product?->nama
+                        ?? $desain->template?->nama
+                        ?? '-',
+                    'preview_gambar' => GambarPublik::url($desain->preview_gambar),
+                    'waktu_submit' => $diajukan->copy()->timezone('Asia/Jakarta')->format('d/m/Y H:i'),
+                    'hari_menunggu' => max(
+                        0,
+                        (int) $diajukan->copy()->startOfDay()->diffInDays($sekarang->copy()->startOfDay()),
+                    ),
+                    'terlambat' => $this->terlambatDivalidasi($desain),
+                ];
+            });
+
+        return view('admin.validasi.index', compact('daftar'));
     }
 
     /** FR-CDSN-05 #5: detail desain beserta riwayat validasinya. */
-    public function tampil(int $id): JsonResponse
+    public function tampil(Request $request, int $id): JsonResponse|View|Response
     {
         $desain = Design::query()
-            ->with(['user:id,name', 'template', 'revisions.validator:id,name'])
+            ->with([
+                'user:id,name',
+                'template.product:id,nama',
+                'variant.product:id,nama',
+                'orderItems' => fn ($query) => $query->orderBy('id'),
+                'orderItems.order:id,status,nomor_pesanan',
+                'revisions.validator:id,name',
+            ])
             ->find($id);
 
         if ($desain === null) {
+            if (! $request->expectsJson()) {
+                abort(404, self::PESAN_TIDAK_DITEMUKAN);
+            }
+
             return response()->json(['message' => self::PESAN_TIDAK_DITEMUKAN], 404);
         }
 
-        return response()->json(['data' => $this->ringkas($desain, denganData: true, denganRiwayat: true)]);
+        if ($request->expectsJson()) {
+            return response()->json(['data' => $this->ringkas($desain, denganData: true, denganRiwayat: true)]);
+        }
+
+        return view('admin.validasi.show', $this->dataDetail($desain));
     }
 
     /** FR-CDSN-05 #2: "Setujui" — desain boleh lanjut ke pembayaran. */
-    public function setujui(Request $request, int $id): JsonResponse
+    public function setujui(Request $request, int $id): JsonResponse|RedirectResponse
     {
         $desain = Design::find($id);
 
         if ($desain === null) {
+            if (! $request->expectsJson()) {
+                abort(404, self::PESAN_TIDAK_DITEMUKAN);
+            }
+
             return response()->json(['message' => self::PESAN_TIDAK_DITEMUKAN], 404);
         }
 
         if ($desain->status !== self::STATUS_ANTREAN) {
+            if (! $request->expectsJson()) {
+                return redirect()
+                    ->route('validasi.show', $desain->id)
+                    ->with('error', self::PESAN_BUKAN_ANTREAN);
+            }
+
             return response()->json(['message' => self::PESAN_BUKAN_ANTREAN], 422);
         }
 
@@ -114,6 +174,12 @@ class ValidasiDesainController extends Controller
             }
         }
 
+        if (! $request->expectsJson()) {
+            return redirect()
+                ->route('validasi.index')
+                ->with('success', 'Desain disetujui');
+        }
+
         return response()->json([
             'message' => 'Desain disetujui',
             'data' => $this->ringkas($desain->fresh(['user:id,name', 'template'])),
@@ -121,28 +187,59 @@ class ValidasiDesainController extends Controller
     }
 
     /** FR-CDSN-05 #3: "Minta Revisi" — catatan wajib, batas 3 hari kalender. */
-    public function revisi(Request $request, int $id): JsonResponse
+    public function revisi(Request $request, int $id): JsonResponse|RedirectResponse
     {
         $desain = Design::find($id);
 
         if ($desain === null) {
+            if (! $request->expectsJson()) {
+                abort(404, self::PESAN_TIDAK_DITEMUKAN);
+            }
+
             return response()->json(['message' => self::PESAN_TIDAK_DITEMUKAN], 404);
         }
 
         if ($desain->status !== self::STATUS_ANTREAN) {
+            if (! $request->expectsJson()) {
+                return redirect()
+                    ->route('validasi.show', $desain->id)
+                    ->with('error', self::PESAN_BUKAN_ANTREAN);
+            }
+
             return response()->json(['message' => self::PESAN_BUKAN_ANTREAN], 422);
         }
 
-        $data = $request->validate([
-            'catatan_revisi' => ['required', 'string', 'max:2000'],
-        ], [
+        $aturan = ['catatan_revisi' => ['required', 'string', 'max:2000']];
+        $pesan = [
             'catatan_revisi.required' => 'Catatan revisi wajib diisi',
             'catatan_revisi.max' => 'Catatan revisi terlalu panjang',
-        ]);
+        ];
+
+        if ($request->expectsJson()) {
+            $data = $request->validate($aturan, $pesan);
+        } else {
+            $validator = Validator::make($request->all(), $aturan, $pesan);
+
+            if ($validator->fails()) {
+                return redirect()
+                    ->route('validasi.show', $desain->id)
+                    ->withErrors($validator)
+                    ->withInput();
+            }
+
+            $data = $validator->validated();
+        }
 
         $catatan = trim($data['catatan_revisi']);
 
         if ($catatan === '') {
+            if (! $request->expectsJson()) {
+                return redirect()
+                    ->route('validasi.show', $desain->id)
+                    ->withErrors(['catatan_revisi' => 'Catatan revisi wajib diisi'])
+                    ->withInput();
+            }
+
             return response()->json([
                 'message' => 'Catatan revisi wajib diisi',
                 'errors' => ['catatan_revisi' => ['Catatan revisi wajib diisi']],
@@ -172,6 +269,12 @@ class ValidasiDesainController extends Controller
 
         // FR-CDSN-05 #7: kabar dikirim setelah revisi tersimpan.
         $this->kabarDesain->kirimRevisi($desain, $catatan);
+
+        if (! $request->expectsJson()) {
+            return redirect()
+                ->route('validasi.index')
+                ->with('success', 'Permintaan revisi dikirim');
+        }
 
         return response()->json([
             'message' => 'Permintaan revisi dikirim',
@@ -242,6 +345,94 @@ class ValidasiDesainController extends Controller
         }
 
         return $ringkas;
+    }
+
+    /**
+     * Data tampilan halaman detail validasi (S-ADM-E-03 2/6).
+     *
+     * @return array<string, mixed>
+     */
+    private function dataDetail(Design $desain): array
+    {
+        $variasi = collect([
+            $desain->variant?->ukuran,
+            $desain->variant?->warna,
+            $desain->variant?->ketebalan,
+        ])->filter(fn ($nilai) => filled($nilai))->implode(' / ');
+
+        $template = $desain->template;
+        $produk = $template?->product ?? $desain->variant?->product;
+        $diajukan = $desain->diajukan_pada ?? $desain->updated_at;
+        $itemPesanan = $desain->orderItems->first();
+
+        $riwayat = $desain->revisions
+            ->sortBy('id')
+            ->map(fn (DesignRevision $revisi) => [
+                'id' => $revisi->id,
+                'tanggal' => $revisi->created_at?->copy()->timezone('Asia/Jakarta')->format('d/m/Y H:i').' WIB',
+                'versi' => $revisi->versi,
+                'status' => $revisi->status,
+                'catatan_revisi' => $revisi->catatan_revisi,
+                'admin_nama' => $revisi->validator?->name ?? '-',
+            ])
+            ->values();
+
+        return [
+            'detail' => [
+                'id' => $desain->id,
+                'status' => $desain->status,
+                'terlambat' => $this->terlambatDivalidasi($desain),
+                'produk_nama' => $produk?->nama ?? $template?->nama ?? '-',
+                'varian_label' => $variasi !== '' ? $variasi : ($desain->variant?->sku ?? '-'),
+                'varian_sku' => $desain->variant?->sku,
+                'jumlah' => $itemPesanan?->quantity,
+                'user_nama' => $desain->user?->name ?? '-',
+                'waktu_submit' => $diajukan?->copy()->timezone('Asia/Jakarta')->format('d/m/Y H:i').' WIB',
+                'versi' => $desain->versi,
+                'bisa_memutuskan' => $desain->status === self::STATUS_ANTREAN,
+                // S-ADM-E-03 + FR-ORDR-03 #4: editor Admin hanya sebelum Sedang Dicetak.
+                'bisa_edit' => $itemPesanan?->order?->desainBisaDiubah() ?? false,
+            ],
+            'riwayat' => $riwayat,
+            'viewer' => [
+                'kanvas' => [
+                    'lebar' => max(1, (int) ($template?->lebar_kanvas ?? 800)),
+                    'tinggi' => max(1, (int) ($template?->tinggi_kanvas ?? 600)),
+                ],
+                'template' => $template === null ? null : [
+                    'nama' => $template->nama,
+                    'file_url' => GambarPublik::url($template->file),
+                ],
+                'elemen' => $this->elemenUntukViewer($desain),
+                'preview_gambar' => $desain->preview_gambar === null
+                    ? null
+                    : GambarPublik::url($desain->preview_gambar),
+            ],
+        ];
+    }
+
+    /**
+     * Elemen diurutkan menurut `z` dan URL gambar dilengkapi untuk viewer admin.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function elemenUntukViewer(Design $desain): array
+    {
+        $elemen = $desain->data_desain['elemen'] ?? [];
+
+        if (! is_array($elemen)) {
+            return [];
+        }
+
+        usort($elemen, fn (array $a, array $b) => ($a['z'] ?? 0) <=> ($b['z'] ?? 0));
+
+        foreach ($elemen as $indeks => $item) {
+            if (($item['tipe'] ?? null) === 'gambar' && isset($item['berkas'])) {
+                $elemen[$indeks]['url'] = GambarPublik::url($item['berkas']);
+            }
+        }
+
+        return $elemen;
     }
 
     /**

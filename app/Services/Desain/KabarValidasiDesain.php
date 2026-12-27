@@ -49,4 +49,34 @@ class KabarValidasiDesain
             report($e);
         }
     }
+
+    /**
+     * S-ADM-E-03 + FR-ORDR-03 #4: perubahan desain oleh Admin dikabarkan ke
+     * User lewat in-app + email, menyebut nomor pesanan dan versi barunya.
+     */
+    public function kirimPerubahanAdmin(Design $desain, Order $pesanan): void
+    {
+        $pesanan->loadMissing('user');
+
+        $judul = 'Desain pesanan diperbarui Admin';
+        $pesan = 'Desain untuk pesanan '.$pesanan->nomor_pesanan
+            .' telah diperbarui Admin menjadi versi '.$desain->versi.'.';
+
+        Notification::create([
+            'user_id' => $desain->user_id,
+            'judul' => $judul,
+            'pesan' => $pesan,
+            'tipe' => 'desain',
+        ]);
+
+        if ($pesanan->user === null) {
+            return;
+        }
+
+        try {
+            Mail::to($pesanan->user->email)->send(new PembayaranMail($pesanan, $judul, $pesan));
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
 }
