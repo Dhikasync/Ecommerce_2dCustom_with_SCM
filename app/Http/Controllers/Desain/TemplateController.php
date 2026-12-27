@@ -7,10 +7,12 @@ use App\Models\Produk\Product;
 use App\Models\Template;
 use App\Support\GambarPublik;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
 
 /**
  * FR-CDSN-01, UC-15, NFR-FIL-02: Admin Ecommerce mengelola template desain —
@@ -32,8 +34,24 @@ class TemplateController extends Controller
 
     private const PESAN_MASIH_DIPAKAI = 'Template masih dipakai desain User. Nonaktifkan saja, jangan dihapus';
 
-    public function daftar(Request $request): JsonResponse
+    public function daftar(Request $request): JsonResponse|View
     {
+        if (! $request->expectsJson()) {
+            $template = Template::query()
+                ->with('product:id,nama')
+                ->orderBy('nama')
+                ->orderBy('id')
+                ->get();
+
+            return view('admin.template.index', [
+                'daftar' => $template,
+                'produkCustom' => Product::query()
+                    ->where('tipe', 'custom')
+                    ->orderBy('nama')
+                    ->get(['id', 'nama']),
+            ]);
+        }
+
         $produkId = $request->integer('product_id');
 
         $template = Template::query()
@@ -51,7 +69,7 @@ class TemplateController extends Controller
     }
 
     /** FR-CDSN-01 #1/#2/#5/#6. */
-    public function simpan(Request $request): JsonResponse
+    public function simpan(Request $request): JsonResponse|RedirectResponse
     {
         $data = $this->validasi($request);
         $file = $request->file('file');
@@ -62,6 +80,12 @@ class TemplateController extends Controller
         // ikut tampil di respons.
         $template = Template::create($data)->fresh('product');
 
+        if (! $request->expectsJson()) {
+            return redirect()
+                ->route('template.index')
+                ->with('success', 'Template berhasil ditambahkan');
+        }
+
         return response()->json([
             'message' => 'Template berhasil ditambahkan',
             'data' => $this->ringkas($template),
@@ -69,11 +93,15 @@ class TemplateController extends Controller
     }
 
     /** FR-CDSN-01 #3: ubah file/kanvas/area tanpa menyentuh desain User. */
-    public function ubah(Request $request, int $id): JsonResponse
+    public function ubah(Request $request, int $id): JsonResponse|RedirectResponse
     {
         $template = Template::find($id);
 
         if (! $template) {
+            if (! $request->expectsJson()) {
+                abort(404, self::PESAN_TIDAK_DITEMUKAN);
+            }
+
             return $this->tidakDitemukan();
         }
 
@@ -95,6 +123,12 @@ class TemplateController extends Controller
             Storage::disk(self::DISK)->delete($berkasLama);
         }
 
+        if (! $request->expectsJson()) {
+            return redirect()
+                ->route('template.index')
+                ->with('success', 'Template berhasil diubah');
+        }
+
         return response()->json([
             'message' => 'Template berhasil diubah',
             'data' => $this->ringkas($template->fresh('product')),
@@ -102,15 +136,25 @@ class TemplateController extends Controller
     }
 
     /** FR-CDSN-01 #4: hapus template yang belum dipakai desain User. */
-    public function hapus(int $id): JsonResponse
+    public function hapus(Request $request, int $id): JsonResponse|RedirectResponse
     {
         $template = Template::find($id);
 
         if (! $template) {
+            if (! $request->expectsJson()) {
+                abort(404, self::PESAN_TIDAK_DITEMUKAN);
+            }
+
             return $this->tidakDitemukan();
         }
 
         if ($template->designs()->exists()) {
+            if (! $request->expectsJson()) {
+                return redirect()
+                    ->route('template.index')
+                    ->with('error', self::PESAN_MASIH_DIPAKAI);
+            }
+
             return response()->json(['message' => self::PESAN_MASIH_DIPAKAI], 422);
         }
 
@@ -118,6 +162,12 @@ class TemplateController extends Controller
 
         $template->delete();
         Storage::disk(self::DISK)->delete($berkas);
+
+        if (! $request->expectsJson()) {
+            return redirect()
+                ->route('template.index')
+                ->with('success', 'Template berhasil dihapus');
+        }
 
         return response()->json(['message' => 'Template berhasil dihapus']);
     }

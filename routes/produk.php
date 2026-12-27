@@ -31,6 +31,17 @@ Route::middleware(['auth', 'active', 'role:admin_ecommerce'])
         Route::get('/produk', [ProductController::class, 'daftar'])
             ->name('produk.index');
 
+        Route::get('/produk/create', [ProductController::class, 'create'])
+            ->name('produk.create');
+
+        Route::get('/produk/{id}', [ProductController::class, 'show'])
+            ->whereNumber('id')
+            ->name('produk.show');
+
+        Route::get('/produk/{id}/edit', [ProductController::class, 'edit'])
+            ->whereNumber('id')
+            ->name('produk.edit');
+
         Route::post('/produk', [ProductController::class, 'simpan'])
             ->name('produk.store');
 

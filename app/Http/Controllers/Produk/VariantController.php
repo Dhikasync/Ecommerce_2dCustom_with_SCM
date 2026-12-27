@@ -10,6 +10,7 @@ use App\Models\Produk\Product;
 use App\Models\Produk\Variant;
 use App\Services\Audit\JejakAudit;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -53,11 +54,15 @@ class VariantController extends Controller
     }
 
     /** FR-PROD-01 #3: varian baru berstok 0 dan Admin SCM dinotifikasi. */
-    public function simpan(Request $request, int $id): JsonResponse
+    public function simpan(Request $request, int $id): JsonResponse|RedirectResponse
     {
         $produk = Product::find($id);
 
         if (! $produk) {
+            if (! $request->expectsJson()) {
+                abort(404, self::PESAN_PRODUK_TIDAK_DITEMUKAN);
+            }
+
             return $this->produkTidakDitemukan();
         }
 
@@ -75,6 +80,12 @@ class VariantController extends Controller
             return $varian;
         });
 
+        if (! $request->expectsJson()) {
+            return redirect()
+                ->route('produk.edit', $produk->id)
+                ->with('success', 'Varian berhasil ditambahkan');
+        }
+
         return response()->json([
             'message' => 'Varian berhasil ditambahkan',
             'data' => $this->ringkas($varian->refresh()),
@@ -82,17 +93,25 @@ class VariantController extends Controller
     }
 
     /** FR-PROD-01 #3, FR-PROD-03 #1. Stok tidak ikut berubah walau dikirim. */
-    public function ubah(Request $request, int $id, int $varianId): JsonResponse
+    public function ubah(Request $request, int $id, int $varianId): JsonResponse|RedirectResponse
     {
         $produk = Product::find($id);
 
         if (! $produk) {
+            if (! $request->expectsJson()) {
+                abort(404, self::PESAN_PRODUK_TIDAK_DITEMUKAN);
+            }
+
             return $this->produkTidakDitemukan();
         }
 
         $varian = $produk->variants()->find($varianId);
 
         if (! $varian) {
+            if (! $request->expectsJson()) {
+                abort(404, self::PESAN_TIDAK_DITEMUKAN);
+            }
+
             return $this->tidakDitemukan();
         }
 
@@ -114,6 +133,12 @@ class VariantController extends Controller
             }
         });
 
+        if (! $request->expectsJson()) {
+            return redirect()
+                ->route('produk.edit', $produk->id)
+                ->with('success', 'Varian berhasil diubah');
+        }
+
         return response()->json([
             'message' => 'Varian berhasil diubah',
             'data' => $this->ringkas($varian->refresh()),
@@ -124,21 +149,35 @@ class VariantController extends Controller
      * Ditolak saat masih berstok atau ada pesanan aktif: CASCADE akan membuang
      * riwayat kartu stoknya, wilayah Admin SCM.
      */
-    public function hapus(int $id, int $varianId): JsonResponse
+    public function hapus(Request $request, int $id, int $varianId): JsonResponse|RedirectResponse
     {
         $produk = Product::find($id);
 
         if (! $produk) {
+            if (! $request->expectsJson()) {
+                abort(404, self::PESAN_PRODUK_TIDAK_DITEMUKAN);
+            }
+
             return $this->produkTidakDitemukan();
         }
 
         $varian = $produk->variants()->find($varianId);
 
         if (! $varian) {
+            if (! $request->expectsJson()) {
+                abort(404, self::PESAN_TIDAK_DITEMUKAN);
+            }
+
             return $this->tidakDitemukan();
         }
 
         if ($varian->stok_fisik > 0 || $varian->stok_direservasi > 0) {
+            if (! $request->expectsJson()) {
+                return redirect()
+                    ->route('produk.edit', $produk->id)
+                    ->with('error', self::PESAN_STOK_MASIH_ADA);
+            }
+
             return response()->json(['message' => self::PESAN_STOK_MASIH_ADA], 422);
         }
 
@@ -148,10 +187,22 @@ class VariantController extends Controller
             ->exists();
 
         if ($punyaPesananAktif) {
+            if (! $request->expectsJson()) {
+                return redirect()
+                    ->route('produk.edit', $produk->id)
+                    ->with('error', self::PESAN_PESANAN_AKTIF);
+            }
+
             return response()->json(['message' => self::PESAN_PESANAN_AKTIF], 422);
         }
 
         $varian->delete();
+
+        if (! $request->expectsJson()) {
+            return redirect()
+                ->route('produk.edit', $produk->id)
+                ->with('success', 'Varian berhasil dihapus');
+        }
 
         return response()->json(['message' => 'Varian berhasil dihapus']);
     }

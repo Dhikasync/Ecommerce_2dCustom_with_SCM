@@ -12,6 +12,7 @@
 
 @php
     $id = $id ?? $name;
+    $describedBy = trim(($hint ? $id.'-hint' : '').' '.($error ? $id.'-error' : ''));
 @endphp
 
 {{-- CMP-02 Inputs: label di atas, tinggi 48 px, radius 12 px, error di bawah field. --}}
@@ -27,8 +28,9 @@
         @if ($required) required aria-required="true" @endif
         @if ($autocomplete) autocomplete="{{ $autocomplete }}" @endif
         @if ($inputmode) inputmode="{{ $inputmode }}" @endif
-        @if ($error) aria-invalid="true" aria-describedby="{{ $id }}-error" @endif
-        {{ $attributes->merge(['class' => 'h-12 w-full rounded-input border bg-white px-4 text-base text-text placeholder:text-text-muted focus:border-maroon focus:outline-none focus:ring-2 focus:ring-maroon/30 '.($error ? 'border-danger' : 'border-border')]) }}
+        @if ($error) aria-invalid="true" @endif
+        @if ($describedBy) aria-describedby="{{ $describedBy }}" @endif
+        {{ $attributes->merge(['class' => 'h-12 w-full rounded-input border bg-white px-4 text-base text-text placeholder:text-text-muted focus:border-maroon '.($error ? 'border-danger' : 'border-border')]) }}
     >
 
     @if ($hint)

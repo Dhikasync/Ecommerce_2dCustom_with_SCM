@@ -26,6 +26,10 @@ Route::get('/email/verify', [AuthController::class, 'notice'])
 Route::post('/email/verification-notification', [AuthController::class, 'resend'])
     ->name('verification.send');
 
+Route::get('/admin/login', [AuthController::class, 'showAdminLogin'])
+    ->middleware('guest')
+    ->name('admin.login');
+
 Route::get('/login', [AuthController::class, 'showLogin'])
     ->middleware('guest')
     ->name('login');

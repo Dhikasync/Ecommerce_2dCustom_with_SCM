@@ -1,4 +1,5 @@
 import './bootstrap';
+import './admin';
 import './auth';
 import './chrome';
 import './katalog';

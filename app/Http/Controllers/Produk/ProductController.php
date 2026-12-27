@@ -4,15 +4,18 @@ namespace App\Http\Controllers\Produk;
 
 use App\Http\Controllers\Controller;
 use App\Models\OrderItem;
+use App\Models\Produk\Category;
 use App\Models\Produk\Product;
 use App\Services\Audit\JejakAudit;
 use App\Support\GambarPublik;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
 
 /**
  * FR-PROD-01, UC-09: Admin Ecommerce mengelola produk jadi dan custom.
@@ -38,21 +41,119 @@ class ProductController extends Controller
     private const FOLDER = 'produk';
 
     /** `harga_mulai` = harga varian termurah, atau `harga_dasar` bila belum ada varian. */
-    public function daftar(): JsonResponse
+    public function daftar(Request $request): JsonResponse|View
     {
-        $produk = Product::query()
-            ->with(['category:id,nama', 'images'])
-            ->withCount('variants')
-            ->withMin('variants', 'harga')
+        if ($request->expectsJson()) {
+            $produk = Product::query()
+                ->with(['category:id,nama', 'images'])
+                ->withCount('variants')
+                ->withMin('variants', 'harga')
+                ->orderBy('nama')
+                ->get()
+                ->map(fn (Product $item) => $this->ringkas($item));
+
+            return response()->json(['data' => $produk]);
+        }
+
+        $daftar = Product::query()
+            ->with([
+                'category:id,nama',
+                'variants' => fn ($query) => $query->select(
+                    'id',
+                    'product_id',
+                    'harga',
+                    'stok_fisik',
+                    'stok_direservasi',
+                ),
+            ])
             ->orderBy('nama')
             ->get()
-            ->map(fn (Product $item) => $this->ringkas($item));
+            ->map(function (Product $item): array {
+                $hargaVarian = $item->variants
+                    ->pluck('harga')
+                    ->filter(fn ($harga) => $harga !== null)
+                    ->map(fn ($harga) => (int) $harga);
 
-        return response()->json(['data' => $produk]);
+                $hargaMulai = $hargaVarian->min() ?? $item->harga_dasar;
+                $hargaMaks = $hargaVarian->max() ?? $item->harga_dasar;
+
+                $hargaTeks = $hargaMulai === $hargaMaks
+                    ? $this->formatRupiah($hargaMulai)
+                    : $this->formatRupiah($hargaMulai).' – '.$this->formatRupiah($hargaMaks);
+
+                return [
+                    'id' => $item->id,
+                    'nama' => $item->nama,
+                    'kategori' => $item->category?->nama ?? '-',
+                    'tipe' => $item->tipe,
+                    'harga_teks' => $hargaTeks,
+                    'stok_tersedia' => (int) $item->variants
+                        ->sum(fn ($varian): int => $varian->stok_tersedia),
+                    'is_aktif' => $item->is_aktif,
+                ];
+            });
+
+        return view('admin.produk.index', [
+            'daftar' => $daftar,
+            'kategori' => Category::query()
+                ->orderBy('nama')
+                ->get(['id', 'nama', 'deskripsi']),
+        ]);
+    }
+
+    /** Form tambah produk; kategori dipilih dari master yang sudah ada. */
+    public function create(): View
+    {
+        return view('admin.produk.form', [
+            'produk' => null,
+            'kategori' => Category::query()->orderBy('nama')->get(['id', 'nama']),
+        ]);
+    }
+
+    /** Form ubah produk; template aktif dipakai untuk menampilkan kelengkapan custom. */
+    public function edit(int $id): View
+    {
+        $produk = Product::with([
+            'templates',
+            'variants' => fn ($query) => $query->orderBy('sku'),
+        ])->find($id);
+
+        if (! $produk) {
+            abort(404, self::PESAN_TIDAK_DITEMUKAN);
+        }
+
+        return view('admin.produk.form', [
+            'produk' => $produk,
+            'kategori' => Category::query()->orderBy('nama')->get(['id', 'nama']),
+        ]);
+    }
+
+    /** Halaman detail produk; stok hanya-baca dan template untuk produk custom. */
+    public function show(int $id): View
+    {
+        $produk = Product::with([
+            'category:id,nama',
+            'images',
+            'variants' => fn ($query) => $query->orderBy('sku'),
+            'templates' => fn ($query) => $query->orderBy('nama')->orderBy('id'),
+        ])->find($id);
+
+        if (! $produk) {
+            abort(404, self::PESAN_TIDAK_DITEMUKAN);
+        }
+
+        return view('admin.produk.detail', [
+            'produk' => $produk,
+        ]);
+    }
+
+    private function formatRupiah(int $nilai): string
+    {
+        return 'Rp '.number_format($nilai, 0, ',', '.');
     }
 
     /** FR-PROD-01 #1, #2, #7. */
-    public function simpan(Request $request): JsonResponse
+    public function simpan(Request $request): JsonResponse|RedirectResponse
     {
         $data = $this->validasi($request);
         $berkas = $request->file('gambar', []);
@@ -64,6 +165,12 @@ class ProductController extends Controller
             return $produk;
         });
 
+        if (! $request->expectsJson()) {
+            return redirect()
+                ->route('produk.index')
+                ->with('success', 'Produk berhasil ditambahkan');
+        }
+
         return response()->json([
             'message' => 'Produk berhasil ditambahkan',
             'data' => $this->ringkas($produk->fresh(['category', 'images', 'variants']), true),
@@ -71,11 +178,15 @@ class ProductController extends Controller
     }
 
     /** FR-PROD-01 #4, #6. */
-    public function ubah(Request $request, int $id): JsonResponse
+    public function ubah(Request $request, int $id): JsonResponse|RedirectResponse
     {
         $produk = Product::with('images')->find($id);
 
         if (! $produk) {
+            if (! $request->expectsJson()) {
+                abort(404, self::PESAN_TIDAK_DITEMUKAN);
+            }
+
             return $this->tidakDitemukan();
         }
 
@@ -102,6 +213,12 @@ class ProductController extends Controller
             }
         });
 
+        if (! $request->expectsJson()) {
+            return redirect()
+                ->route('produk.index')
+                ->with('success', 'Produk berhasil diubah');
+        }
+
         return response()->json([
             'message' => 'Produk berhasil diubah',
             'data' => $this->ringkas($produk->fresh(['category', 'images', 'variants']), true),
@@ -114,11 +231,15 @@ class ProductController extends Controller
      * Template ikut ter-cascade di database (FR-CDSN-01), jadi berkas
      * templatenya juga dilepas di sini — bukan hanya barisnya.
      */
-    public function hapus(int $id): JsonResponse
+    public function hapus(Request $request, int $id): JsonResponse|RedirectResponse
     {
         $produk = Product::with('images')->find($id);
 
         if (! $produk) {
+            if (! $request->expectsJson()) {
+                abort(404, self::PESAN_TIDAK_DITEMUKAN);
+            }
+
             return $this->tidakDitemukan();
         }
 
@@ -129,6 +250,12 @@ class ProductController extends Controller
             ->exists();
 
         if ($masihBerstok) {
+            if (! $request->expectsJson()) {
+                return redirect()
+                    ->route('produk.index')
+                    ->with('error', self::PESAN_STOK_MASIH_ADA);
+            }
+
             return response()->json(['message' => self::PESAN_STOK_MASIH_ADA], 422);
         }
 
@@ -140,6 +267,12 @@ class ProductController extends Controller
             ->exists();
 
         if ($punyaPesananAktif) {
+            if (! $request->expectsJson()) {
+                return redirect()
+                    ->route('produk.index')
+                    ->with('error', self::PESAN_PESANAN_AKTIF);
+            }
+
             return response()->json(['message' => self::PESAN_PESANAN_AKTIF], 422);
         }
 
@@ -148,6 +281,12 @@ class ProductController extends Controller
         $produk->delete();
 
         Storage::disk(self::DISK)->delete($berkas);
+
+        if (! $request->expectsJson()) {
+            return redirect()
+                ->route('produk.index')
+                ->with('success', 'Produk berhasil dihapus');
+        }
 
         return response()->json(['message' => 'Produk berhasil dihapus']);
     }
