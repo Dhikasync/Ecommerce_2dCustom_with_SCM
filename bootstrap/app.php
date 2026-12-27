@@ -32,6 +32,7 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::middleware('web')->group(base_path('routes/checkout.php'));
             Route::middleware('web')->group(base_path('routes/pembayaran.php'));
             Route::middleware('web')->group(base_path('routes/pesanan.php'));
+            Route::middleware('web')->group(base_path('routes/dashboard.php'));
             Route::middleware('web')->group(base_path('routes/notifikasi.php'));
             Route::middleware('web')->group(base_path('routes/scm.php'));
             // Webhook gateway: tanpa `web` (tanpa sesi/CSRF), diverifikasi tanda tangan.

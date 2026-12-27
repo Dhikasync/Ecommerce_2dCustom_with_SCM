@@ -14,6 +14,7 @@ import './profil';
 import './alamat';
 import './daftar-draft';
 import './validasi-desain';
+import './dashboard';
 import { pasangIkon } from './icons';
 import { munculkan } from './motion';
 

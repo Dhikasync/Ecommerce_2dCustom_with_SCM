@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Auth\User;
 use App\Models\Profil\Address;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 
 class Order extends Model
 {
@@ -110,6 +111,36 @@ class Order extends Model
     public function latestPayment()
     {
         return $this->hasOne(Payment::class)->latestOfMany();
+    }
+
+    /**
+     * FR-CDSN-06: SLA mulai dihitung setelah pembayaran Lunas dan memakai
+     * batas terpanjang di antara item custom pesanan.
+     */
+    public function estimasiSelesaiSla(): ?Carbon
+    {
+        $sla = $this->orderItems
+            ->filter(fn (OrderItem $item): bool => $item->design_id !== null && $item->sla_hari !== null)
+            ->max('sla_hari');
+        $dibayar = $this->latestPayment?->dibayar_pada;
+
+        if ($sla === null || $dibayar === null) {
+            return null;
+        }
+
+        return $dibayar->copy()->addWeekdays((int) $sla);
+    }
+
+    /** FR-DASH-01 #2 + FR-ORDR-03 #3: pesanan custom aktif yang lewat SLA. */
+    public function melewatiSla(): bool
+    {
+        if (! in_array($this->status, ['diproses', 'sedang_dicetak', 'siap_kirim'], true)) {
+            return false;
+        }
+
+        $estimasi = $this->estimasiSelesaiSla();
+
+        return $estimasi !== null && $estimasi->isPast();
     }
 
     /** FR-ORDR-01 #2, FR-ORDR-03 #5. */

@@ -13,6 +13,9 @@ class Design extends Model
     /** FR-CDSN-03/#4: berkas editor dan preview tinggal di disk `public`. */
     private const DISK = 'public';
 
+    /** FR-CDSN-05 #10: "lebih dari 2 hari kerja" (Senin-Jumat, tanpa libur nasional). */
+    private const BATAS_HARI_KERJA = 2;
+
     protected $fillable = [
         'user_id',
         'template_id',
@@ -66,6 +69,19 @@ class Design extends Model
     public function orderItems()
     {
         return $this->hasMany(OrderItem::class);
+    }
+
+    /**
+     * FR-CDSN-05 #10: dihitung dari `diajukan_pada`, bukan `updated_at`, supaya
+     * penulisan penanda pengingat tidak menghapus status terlambatnya.
+     */
+    public function terlambatDivalidasi(): bool
+    {
+        if ($this->status !== 'menunggu_validasi' || $this->diajukan_pada === null) {
+            return false;
+        }
+
+        return now()->gt($this->diajukan_pada->copy()->addWeekdays(self::BATAS_HARI_KERJA));
     }
 
     /**
