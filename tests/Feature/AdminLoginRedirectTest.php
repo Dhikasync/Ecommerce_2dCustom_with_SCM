@@ -8,8 +8,9 @@ use Tests\TestCase;
 
 /**
  * S-AUTH-01 / FR-AUTH-01 #5: setelah login berhasil, Admin diarahkan ke
- * halaman utama sesuai role-nya. Dashboard belum dibangun, jadi Admin
- * Ecommerce ke /admin/produk dan Admin SCM ke /admin/stok.
+ * halaman utama sesuai role-nya. Dashboard Ecommerce sudah dibangun, jadi
+ * Admin Ecommerce ke /admin/ecommerce/dashboard; Dashboard SCM belum
+ * dibangun, jadi Admin SCM tetap ke /admin/stok.
  */
 class AdminLoginRedirectTest extends TestCase
 {
@@ -24,7 +25,7 @@ class AdminLoginRedirectTest extends TestCase
         ]);
     }
 
-    public function test_admin_ecommerce_diarahkan_ke_halaman_produk_setelah_login(): void
+    public function test_admin_ecommerce_diarahkan_ke_dashboard_setelah_login(): void
     {
         $admin = $this->admin('admin_ecommerce', 'admin-ecommerce@example.test');
 
@@ -39,7 +40,7 @@ class AdminLoginRedirectTest extends TestCase
                     'id' => $admin->id,
                     'role' => 'admin_ecommerce',
                 ],
-                'redirect' => url('/admin/produk'),
+                'redirect' => url('/admin/ecommerce/dashboard'),
             ]);
 
         $this->assertAuthenticatedAs($admin);
@@ -110,13 +111,13 @@ class AdminLoginRedirectTest extends TestCase
         $this->assertAuthenticatedAs($user);
     }
 
-    public function test_admin_ecommerce_yang_sudah_login_diarahkan_dari_login_admin_ke_produk(): void
+    public function test_admin_ecommerce_yang_sudah_login_diarahkan_dari_login_admin_ke_dashboard(): void
     {
         $admin = $this->admin('admin_ecommerce', 'admin-ecommerce@example.test');
 
         $this->actingAs($admin)
             ->get('/admin/login')
-            ->assertRedirect(url('/admin/produk'));
+            ->assertRedirect(url('/admin/ecommerce/dashboard'));
     }
 
     public function test_admin_scm_yang_sudah_login_diarahkan_dari_login_storefront_ke_stok(): void

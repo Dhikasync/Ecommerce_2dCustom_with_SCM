@@ -9,10 +9,13 @@ use App\Models\OrderStatusHistory;
 use App\Services\Pesanan\KabarStatusPesanan;
 use App\Services\Pesanan\PembatalanPesanan;
 use App\Support\GambarPublik;
+use App\Support\LabelStatus;
 use App\Support\RingkasanPesanan;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 /**
  * FR-ORDR-03 #5/#7, UC-38: Admin Ecommerce memulai produksi cetak untuk
@@ -30,12 +33,71 @@ class ProduksiController extends Controller
     ) {}
 
     /** FR-ORDR-03 #1/#3: antrean produksi diurutkan menurut tenggat SLA. */
-    public function daftar(): JsonResponse
+    public function daftar(Request $request): JsonResponse
     {
+        $data = $request->validate([
+            'status' => ['sometimes', 'string', Rule::in(Order::STATUS)],
+            'lewat_sla' => ['sometimes', 'boolean'],
+            // Filter daftar terfilter yang ditautkan kartu ringkasan penjualan dashboard.
+            'pembayaran' => ['sometimes', 'string', Rule::in(array_keys(LabelStatus::PEMBAYARAN))],
+            'dibayar_dari' => ['nullable', 'required_with:dibayar_sampai', 'date'],
+            'dibayar_sampai' => ['nullable', 'required_with:dibayar_dari', 'date', 'after_or_equal:dibayar_dari'],
+            'produk_id' => ['sometimes', 'integer', 'exists:products,id'],
+        ]);
+
+        $status = $data['status'] ?? null;
+        $hanyaLewatSla = $request->boolean('lewat_sla');
+        $pembayaran = $data['pembayaran'] ?? null;
+        $produkId = isset($data['produk_id']) ? (int) $data['produk_id'] : null;
+        $dibayarDari = $data['dibayar_dari'] ?? null;
+        $dibayarSampai = $data['dibayar_sampai'] ?? null;
+        $adaFilterPenjualan = $pembayaran !== null || $dibayarDari !== null || $produkId !== null;
+
         $daftar = Order::query()
-            ->whereIn('status', ['diproses', 'sedang_dicetak', 'siap_kirim'])
-            ->with(['orderItems.design', 'latestPayment'])
+            ->when($status !== null, fn ($query) => $query->where('status', $status))
+            // Tanpa filter apa pun (menu antrean produksi) tetap hanya status produksi;
+            // filter penjualan menampilkan semua status pesanan yang cocok.
+            ->when(
+                $status === null && ! $adaFilterPenjualan,
+                fn ($query) => $query->whereIn('status', ['diproses', 'sedang_dicetak', 'siap_kirim']),
+            )
+            ->with(['orderItems.design', 'orderItems.variant:id,product_id', 'latestPayment'])
             ->get();
+
+        if ($hanyaLewatSla) {
+            $daftar = $daftar
+                ->filter(fn (Order $pesanan): bool => $pesanan->melewatiSla())
+                ->values();
+        }
+
+        if ($pembayaran !== null || $dibayarDari !== null || $dibayarSampai !== null) {
+            $dari = $dibayarDari === null ? null : Carbon::parse($dibayarDari)->startOfDay();
+            $sampai = $dibayarSampai === null ? null : Carbon::parse($dibayarSampai)->endOfDay();
+
+            $daftar = $daftar
+                ->filter(function (Order $pesanan) use ($pembayaran, $dari, $sampai): bool {
+                    if ($pembayaran !== null && RingkasanPesanan::statusPembayaran($pesanan) !== $pembayaran) {
+                        return false;
+                    }
+
+                    if ($dari !== null && $sampai !== null) {
+                        $dibayar = $pesanan->latestPayment?->dibayar_pada;
+
+                        return $dibayar !== null && $dibayar->betweenIncluded($dari, $sampai);
+                    }
+
+                    return true;
+                })
+                ->values();
+        }
+
+        if ($produkId !== null) {
+            $daftar = $daftar
+                ->filter(fn (Order $pesanan): bool => $pesanan->orderItems->contains(
+                    fn ($item): bool => (int) $item->variant?->product_id === $produkId,
+                ))
+                ->values();
+        }
 
         $data = $daftar->map(function (Order $pesanan) {
             $dibayar = $pesanan->latestPayment?->dibayar_pada;

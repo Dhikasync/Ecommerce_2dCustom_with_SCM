@@ -39,12 +39,15 @@ class ValidasiDesainController extends Controller
     /** FR-CDSN-05 #3: batas revisi 3 hari kalender per putaran. */
     private const HARI_REVISI = 3;
 
-    /** FR-CDSN-05 #10: "lebih dari 2 hari kerja" (Senin-Jumat, tanpa libur nasional). */
-    private const BATAS_HARI_KERJA = 2;
-
     /** FR-CDSN-05 #1: antrean validasi, yang paling lama menunggu di atas. */
     public function daftar(Request $request): JsonResponse|View
     {
+        $request->validate([
+            'terlambat' => ['sometimes', 'boolean'],
+        ]);
+
+        $hanyaTerlambat = $request->boolean('terlambat');
+
         if ($request->expectsJson()) {
             $data = Design::query()
                 ->where('status', self::STATUS_ANTREAN)
@@ -52,6 +55,10 @@ class ValidasiDesainController extends Controller
                 ->orderByRaw('coalesce(diajukan_pada, updated_at)')
                 ->orderBy('id')
                 ->get()
+                ->when(
+                    $hanyaTerlambat,
+                    fn ($koleksi) => $koleksi->filter(fn (Design $desain) => $desain->terlambatDivalidasi())->values(),
+                )
                 ->map(fn (Design $desain) => $this->ringkas($desain));
 
             return response()->json(['data' => $data]);
@@ -63,6 +70,10 @@ class ValidasiDesainController extends Controller
             ->orderByRaw('coalesce(diajukan_pada, updated_at)')
             ->orderBy('id')
             ->get()
+            ->when(
+                $hanyaTerlambat,
+                fn ($koleksi) => $koleksi->filter(fn (Design $desain) => $desain->terlambatDivalidasi())->values(),
+            )
             ->map(function (Design $desain): array {
                 $diajukan = $desain->diajukan_pada ?? $desain->updated_at ?? now();
                 $sekarang = now();
@@ -80,7 +91,7 @@ class ValidasiDesainController extends Controller
                         0,
                         (int) $diajukan->copy()->startOfDay()->diffInDays($sekarang->copy()->startOfDay()),
                     ),
-                    'terlambat' => $this->terlambatDivalidasi($desain),
+                    'terlambat' => $desain->terlambatDivalidasi(),
                 ];
             });
 
@@ -312,7 +323,7 @@ class ValidasiDesainController extends Controller
             'batas_revisi_pada' => $desain->batas_revisi_pada?->toIso8601String(),
             'diajukan_pada' => ($desain->diajukan_pada ?? $desain->updated_at)?->toIso8601String(),
             // FR-CDSN-05 #10 + FR-SYS-01 #4: penanda, bukan status Lampiran A.
-            'terlambat_divalidasi' => $this->terlambatDivalidasi($desain),
+            'terlambat_divalidasi' => $desain->terlambatDivalidasi(),
             'preview_gambar' => $desain->preview_gambar === null
                 ? null
                 : GambarPublik::url($desain->preview_gambar),
@@ -381,7 +392,7 @@ class ValidasiDesainController extends Controller
             'detail' => [
                 'id' => $desain->id,
                 'status' => $desain->status,
-                'terlambat' => $this->terlambatDivalidasi($desain),
+                'terlambat' => $desain->terlambatDivalidasi(),
                 'produk_nama' => $produk?->nama ?? $template?->nama ?? '-',
                 'varian_label' => $variasi !== '' ? $variasi : ($desain->variant?->sku ?? '-'),
                 'varian_sku' => $desain->variant?->sku,
@@ -433,19 +444,6 @@ class ValidasiDesainController extends Controller
         }
 
         return $elemen;
-    }
-
-    /**
-     * FR-CDSN-05 #10: dihitung dari `diajukan_pada`, bukan `updated_at`, supaya
-     * penulisan penanda pengingat tidak menghapus status terlambatnya.
-     */
-    private function terlambatDivalidasi(Design $desain): bool
-    {
-        if ($desain->status !== self::STATUS_ANTREAN || $desain->diajukan_pada === null) {
-            return false;
-        }
-
-        return now()->gt($desain->diajukan_pada->copy()->addWeekdays(self::BATAS_HARI_KERJA));
     }
 
     /**

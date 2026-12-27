@@ -9,8 +9,8 @@
         [
             'label' => 'Dashboard',
             'ikon' => 'layout-dashboard',
-            'href' => null,
-            'aktif' => false,
+            'href' => route('dashboard.index'),
+            'aktif' => request()->routeIs('dashboard.*'),
             'badge' => 0,
         ],
         [
