@@ -37,11 +37,21 @@
                 ->map(fn ($item, $indeks) => ['elemen' => $item, 'indeks' => $indeks])
                 ->sortByDesc(fn ($baris) => (int) ($baris['elemen']['z'] ?? 0))
                 ->values();
+
+            // S-ADM-E-03 + FR-ORDR-03 #4: mode Admin memakai editor yang sama,
+            // tetapi menyimpan lewat endpoint desain pesanan.
+            $modeAdmin = $modeAdmin ?? false;
+            $kembaliUrl = $kembaliUrl ?? route('katalog.show', $produk['id']);
+            $kembaliLabel = $kembaliLabel ?? 'Kembali ke Detail Produk';
+            $simpanUrl = $simpanUrl ?? route('desain.store');
+            $ubahUrl = $ubahUrl ?? (($draft['id'] ?? null) ? route('desain.update', $draft['id']) : '');
+            $previewUrl = $previewUrl ?? (($draft['id'] ?? null) ? route('desain.preview', $draft['id']) : '');
         @endphp
 
         <div class="mx-auto w-full max-w-[1440px] px-4 py-6 md:px-6 lg:px-8">
             <div
                 data-editor-desain
+                @if ($modeAdmin) data-mode="admin" @endif
                 data-produk-id="{{ $produk['id'] }}"
                 data-varian-id="{{ $varian['id'] ?? '' }}"
                 data-jumlah="{{ $jumlah ?? '' }}"
@@ -53,12 +63,12 @@
                 data-sudah-login="{{ auth()->check() ? '1' : '0' }}"
                 data-draft-id="{{ $draft['id'] ?? '' }}"
                 data-url-produk="{{ route('katalog.show', $produk['id']) }}"
-                data-url-simpan="{{ route('desain.store') }}"
-                data-url-ubah="{{ ($draft['id'] ?? null) ? route('desain.update', $draft['id']) : '' }}"
+                data-url-simpan="{{ $simpanUrl }}"
+                data-url-ubah="{{ $ubahUrl }}"
                 data-url-login="{{ route('login') }}"
                 data-url-unggah="{{ route('unggahan.store') }}"
                 data-url-daftar-unggahan="{{ route('unggahan.index') }}"
-                data-url-preview="{{ ($draft['id'] ?? null) ? route('desain.preview', $draft['id']) : '' }}"
+                data-url-preview="{{ $previewUrl }}"
             >
                 {{-- CMP-11 state loading editor: tersembunyi, ditampilkan saat kanvas dimuat ulang. --}}
                 <div data-editor-skeleton hidden>
@@ -67,11 +77,11 @@
 
                 <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
                     <a
-                        href="{{ route('katalog.show', $produk['id']) }}"
+                        href="{{ $kembaliUrl }}"
                         class="inline-flex min-h-[44px] items-center gap-2 text-sm font-medium text-maroon hover:text-maroon-hover"
                     >
                         <i data-lucide="arrow-left" class="h-4 w-4" aria-hidden="true"></i>
-                        Kembali ke Detail Produk
+                        {{ $kembaliLabel }}
                     </a>
                 </div>
 
@@ -242,28 +252,37 @@
                             class="rounded-input border border-border bg-ivory p-3"
                         >
                             <h3 class="text-sm font-semibold text-maroon">Template</h3>
-                            <ul class="mt-2 space-y-1">
-                                @foreach ($daftarTemplate as $pilihan)
-                                    <li>
-                                        <a
-                                            href="{{ route('desain.editor', array_filter([
-                                                'product' => $produk['id'],
-                                                'variant_id' => $varian['id'] ?? null,
-                                                'quantity' => $jumlah,
-                                                'template_id' => $pilihan['id'],
-                                            ], fn ($nilai) => $nilai !== null && $nilai !== '')) }}"
-                                            data-template-pilihan="{{ $pilihan['id'] }}"
-                                            @if ($pilihan['id'] === $template['id']) aria-current="true" @endif
-                                            class="flex min-h-[44px] items-center justify-between gap-2 rounded-input border px-2 py-1 text-sm transition-colors duration-200 ease-out {{ $pilihan['id'] === $template['id'] ? 'border-maroon bg-white font-semibold text-maroon' : 'border-transparent text-text hover:bg-white hover:text-maroon' }}"
-                                        >
-                                            <span class="min-w-0 truncate">{{ $pilihan['nama'] }}</span>
-                                            <span class="shrink-0 text-xs text-text-muted">
-                                                {{ $pilihan['lebar_kanvas'] }} &times; {{ $pilihan['tinggi_kanvas'] }}
-                                            </span>
-                                        </a>
-                                    </li>
-                                @endforeach
-                            </ul>
+                            @if ($modeAdmin)
+                                <p class="mt-2 flex min-h-[44px] items-center justify-between gap-2 rounded-input border border-maroon bg-white px-2 py-1 text-sm font-semibold text-maroon">
+                                    <span class="min-w-0 truncate">{{ $template['nama'] }}</span>
+                                    <span class="shrink-0 text-xs font-normal text-text-muted">
+                                        {{ $template['lebar_kanvas'] }} &times; {{ $template['tinggi_kanvas'] }}
+                                    </span>
+                                </p>
+                            @else
+                                <ul class="mt-2 space-y-1">
+                                    @foreach ($daftarTemplate as $pilihan)
+                                        <li>
+                                            <a
+                                                href="{{ route('desain.editor', array_filter([
+                                                    'product' => $produk['id'],
+                                                    'variant_id' => $varian['id'] ?? null,
+                                                    'quantity' => $jumlah,
+                                                    'template_id' => $pilihan['id'],
+                                                ], fn ($nilai) => $nilai !== null && $nilai !== '')) }}"
+                                                data-template-pilihan="{{ $pilihan['id'] }}"
+                                                @if ($pilihan['id'] === $template['id']) aria-current="true" @endif
+                                                class="flex min-h-[44px] items-center justify-between gap-2 rounded-input border px-2 py-1 text-sm transition-colors duration-200 ease-out {{ $pilihan['id'] === $template['id'] ? 'border-maroon bg-white font-semibold text-maroon' : 'border-transparent text-text hover:bg-white hover:text-maroon' }}"
+                                            >
+                                                <span class="min-w-0 truncate">{{ $pilihan['nama'] }}</span>
+                                                <span class="shrink-0 text-xs text-text-muted">
+                                                    {{ $pilihan['lebar_kanvas'] }} &times; {{ $pilihan['tinggi_kanvas'] }}
+                                                </span>
+                                            </a>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                            @endif
                         </section>
 
                         <section
@@ -412,23 +431,34 @@
                             data-editor-aksi
                             class="flex flex-wrap gap-2 rounded-card border border-border bg-white p-3 shadow-card lg:flex-col"
                         >
-                            <button
-                                type="button"
-                                data-simpan-draft
-                                class="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-pill px-4 text-sm font-medium text-maroon transition-colors duration-200 ease-out hover:bg-blush-light"
-                            >
-                                <i data-lucide="save" class="h-4 w-4 shrink-0" aria-hidden="true"></i>
-                                Simpan sebagai Draft
-                            </button>
+                            @if ($modeAdmin)
+                                <button
+                                    type="button"
+                                    data-simpan-draft
+                                    class="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-pill bg-maroon px-4 text-sm font-medium text-white transition-colors duration-200 ease-out hover:bg-maroon-hover"
+                                >
+                                    <i data-lucide="save" class="h-4 w-4 shrink-0" aria-hidden="true"></i>
+                                    Simpan Perubahan
+                                </button>
+                            @else
+                                <button
+                                    type="button"
+                                    data-simpan-draft
+                                    class="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-pill px-4 text-sm font-medium text-maroon transition-colors duration-200 ease-out hover:bg-blush-light"
+                                >
+                                    <i data-lucide="save" class="h-4 w-4 shrink-0" aria-hidden="true"></i>
+                                    Simpan sebagai Draft
+                                </button>
 
-                            <button
-                                type="button"
-                                data-preview-desain
-                                class="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-pill bg-maroon px-4 text-sm font-medium text-white transition-colors duration-200 ease-out hover:bg-maroon-hover"
-                            >
-                                <i data-lucide="eye" class="h-4 w-4 shrink-0" aria-hidden="true"></i>
-                                Preview Desain
-                            </button>
+                                <button
+                                    type="button"
+                                    data-preview-desain
+                                    class="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-pill bg-maroon px-4 text-sm font-medium text-white transition-colors duration-200 ease-out hover:bg-maroon-hover"
+                                >
+                                    <i data-lucide="eye" class="h-4 w-4 shrink-0" aria-hidden="true"></i>
+                                    Preview Desain
+                                </button>
+                            @endif
                         </div>
 
                         <aside

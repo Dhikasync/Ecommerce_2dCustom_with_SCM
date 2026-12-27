@@ -60,6 +60,8 @@ import {
     Upload,
     User,
     X,
+    ZoomIn,
+    ZoomOut,
 } from 'lucide';
 
 /*
@@ -131,6 +133,8 @@ const daftarIkon = {
     Upload,
     User,
     X,
+    ZoomIn,
+    ZoomOut,
 };
 
 /** Ganti semua elemen `[data-lucide]` di dalam `akar` menjadi SVG Lucide. */

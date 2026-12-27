@@ -1459,6 +1459,7 @@ function pasangEditorDesain() {
     const urlSimpan = akar.dataset.urlSimpan ?? '';
     const urlLogin = akar.getAttribute('data-url-login') ?? '';
     const sudahLogin = akar.dataset.sudahLogin === '1';
+    const modeAdmin = akar.getAttribute('data-mode') === 'admin';
     let sedangMenyimpan = false;
 
     const kumpulkanElemen = () => daftarElemen.map((entri, indeks) => {
@@ -1524,17 +1525,23 @@ function pasangEditorDesain() {
                 : await window.axios.post(urlSimpan, muatan);
             const data = respons.data?.data ?? {};
 
-            if (data.id) {
+            // Mode Admin menyimpan ke endpoint pesanan; URL tidak boleh
+            // ditimpa dengan pola URL draft User.
+            if (data.id && !modeAdmin) {
                 akar.setAttribute('data-draft-id', String(data.id));
                 akar.setAttribute('data-url-ubah', `${urlSimpan}/${data.id}`);
                 akar.setAttribute('data-url-preview', `${urlSimpan}/${data.id}/preview`);
             }
 
             if (tampilkanNotifikasi) {
-                umumkanStatus('Desainmu sudah disimpan sebagai draft.');
+                const pesanSukses = modeAdmin
+                    ? 'Perubahan desain berhasil disimpan'
+                    : 'Desainmu sudah disimpan sebagai draft.';
+
+                umumkanStatus(pesanSukses);
                 tampilkanToast({
                     variant: 'success',
-                    message: 'Desainmu sudah disimpan sebagai draft.',
+                    message: pesanSukses,
                 });
             }
 

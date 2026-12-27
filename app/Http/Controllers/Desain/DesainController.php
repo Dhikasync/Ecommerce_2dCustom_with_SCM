@@ -10,10 +10,12 @@ use App\Models\OrderItem;
 use App\Models\Produk\Product;
 use App\Models\Produk\Variant;
 use App\Models\Template;
+use App\Services\Desain\KabarValidasiDesain;
 use App\Support\GambarPublik;
 use App\Support\UnggahanDesain;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
@@ -48,6 +50,10 @@ class DesainController extends Controller
 
     /** Lampiran B: draft dan desain yang diminta revisi masih boleh disunting. */
     private const STATUS_BISA_DIUBAH = ['draft', 'perlu_revisi'];
+
+    public function __construct(
+        private readonly KabarValidasiDesain $kabarDesain,
+    ) {}
 
     /** FR-CDSN-02 #10: daftar draft milik User yang sedang login. */
     public function daftar(Request $request): JsonResponse|View|Response
@@ -465,6 +471,124 @@ class DesainController extends Controller
             'daftarTemplate' => $daftarTemplate,
             'draft' => $data['draft'],
             'dataEditor' => $data,
+            'modeAdmin' => false,
+            'kembaliUrl' => route('katalog.show', $produk->id),
+            'kembaliLabel' => 'Kembali ke Detail Produk',
+            'simpanUrl' => route('desain.store'),
+            'ubahUrl' => ($draft['id'] ?? null) ? route('desain.update', $draft['id']) : '',
+            'previewUrl' => ($draft['id'] ?? null) ? route('desain.preview', $draft['id']) : '',
+        ]);
+    }
+
+    /**
+     * S-ADM-E-03 + FR-ORDR-03 #4: Admin membuka editor 2D yang sama untuk
+     * memuat desain pesanan (milik User mana pun), lalu menyimpan perubahan
+     * lewat `admin.pesanan.desain.update`. Hanya sebelum Sedang Dicetak.
+     */
+    public function editorAdmin(Request $request, int $id): JsonResponse|View|Response|RedirectResponse
+    {
+        $desain = Design::query()
+            ->with(['template.product', 'variant.product', 'orderItems.order'])
+            ->find($id);
+
+        if ($desain === null) {
+            if ($request->expectsJson()) {
+                return $this->tidakDitemukan();
+            }
+
+            abort(404, self::PESAN_TIDAK_DITEMUKAN);
+        }
+
+        $item = $desain->orderItems->first();
+        $pesanan = $item?->order;
+
+        if ($pesanan === null) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Desain tidak terhubung ke pesanan'], 404);
+            }
+
+            return redirect()
+                ->route('validasi.show', $desain->id)
+                ->with('error', 'Desain tidak terhubung ke pesanan');
+        }
+
+        if ($pesanan->status === 'sedang_dicetak') {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => self::PESAN_SEDANG_DICETAK], 422);
+            }
+
+            return redirect()
+                ->route('validasi.show', $desain->id)
+                ->with('error', self::PESAN_SEDANG_DICETAK);
+        }
+
+        if (! $pesanan->desainBisaDiubah()) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => self::PESAN_TIDAK_BISA_DIUBAH], 422);
+            }
+
+            return redirect()
+                ->route('validasi.show', $desain->id)
+                ->with('error', self::PESAN_TIDAK_BISA_DIUBAH);
+        }
+
+        $template = $desain->template;
+        $produk = $template?->product ?? $desain->variant?->product;
+
+        if ($template === null || $produk === null) {
+            if ($request->expectsJson()) {
+                return response()->json(['message' => self::PESAN_TIDAK_DITEMUKAN], 404);
+            }
+
+            return redirect()
+                ->route('validasi.show', $desain->id)
+                ->with('error', self::PESAN_TIDAK_DITEMUKAN);
+        }
+
+        $varian = $desain->variant === null ? null : $this->ringkasVarian($desain->variant);
+        $daftarTemplate = $produk->templates()
+            ->where('is_aktif', true)
+            ->orderBy('id')
+            ->get()
+            ->map(fn (Template $item) => $this->ringkasTemplate($item))
+            ->values()
+            ->all();
+        $draft = $this->ringkas($desain, denganData: true);
+        $data = [
+            'mode' => 'admin',
+            'produk' => [
+                'id' => $produk->id,
+                'nama' => $produk->nama,
+                'tipe' => $produk->tipe,
+                'sla_hari' => $produk->sla_hari,
+            ],
+            'varian' => $varian,
+            'jumlah' => $item->quantity,
+            'template' => $this->ringkasTemplate($template),
+            'daftar_template' => $daftarTemplate,
+            'draft' => $draft,
+        ];
+
+        if ($request->expectsJson()) {
+            return response()->json(['data' => $data]);
+        }
+
+        $simpanUrl = route('admin.pesanan.desain.update', $pesanan->nomor_pesanan);
+
+        return view('storefront.desain.editor', [
+            'produk' => $data['produk'],
+            'varian' => $varian,
+            'jumlah' => $item->quantity,
+            'template' => $data['template'],
+            'daftarTemplate' => $daftarTemplate,
+            'draft' => $draft,
+            'dataEditor' => $data,
+            'modeAdmin' => true,
+            'kembaliUrl' => route('validasi.show', $desain->id),
+            'kembaliLabel' => 'Kembali ke Detail Validasi',
+            'simpanUrl' => $simpanUrl,
+            'ubahUrl' => $simpanUrl,
+            'previewUrl' => '',
         ]);
     }
 
@@ -667,6 +791,10 @@ class DesainController extends Controller
             return response()->json(['message' => self::PESAN_SEDANG_DICETAK], 422);
         }
 
+        if (! $pesanan->desainBisaDiubah()) {
+            return response()->json(['message' => self::PESAN_TIDAK_BISA_DIUBAH], 422);
+        }
+
         $item = $pesanan->orderItems()->whereNotNull('design_id')->first();
         $desain = $item === null ? null : Design::with('template')->find($item->design_id);
 
@@ -691,6 +819,9 @@ class DesainController extends Controller
                 'versi' => $desain->versi + 1,
             ]);
         });
+
+        // S-ADM-E-03: setiap edit Admin memberi kabar ke User setelah commit.
+        $this->kabarDesain->kirimPerubahanAdmin($desain->fresh(), $pesanan);
 
         return response()->json([
             'message' => 'Desain diperbarui Admin',

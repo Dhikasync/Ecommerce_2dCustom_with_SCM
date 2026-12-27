@@ -46,6 +46,11 @@ Route::middleware(['auth', 'active', 'role:admin_ecommerce'])
         Route::post('/validasi-desain/{id}/revisi', [ValidasiDesainController::class, 'revisi'])
             ->whereNumber('id')
             ->name('validasi.revisi');
+
+        // S-ADM-E-03 + FR-ORDR-03 #4: buka S-CDSN-01 dalam mode Admin.
+        Route::get('/validasi-desain/{id}/editor', [DesainController::class, 'editorAdmin'])
+            ->whereNumber('id')
+            ->name('validasi.editor');
     });
 
 // FR-CDSN-03: daftar sementara, unggah, dan hapus gambar editor.

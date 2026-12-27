@@ -13,6 +13,7 @@ import './pesanan';
 import './profil';
 import './alamat';
 import './daftar-draft';
+import './validasi-desain';
 import { pasangIkon } from './icons';
 import { munculkan } from './motion';
 
