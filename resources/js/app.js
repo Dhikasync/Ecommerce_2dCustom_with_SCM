@@ -19,6 +19,7 @@ import './pesanan-admin';
 import './kurir';
 import './alamat-asal';
 import './voucher';
+import './stok';
 import { pasangIkon } from './icons';
 import { munculkan } from './motion';
 
