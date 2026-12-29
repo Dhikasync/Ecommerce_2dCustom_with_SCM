@@ -7,10 +7,12 @@ use App\Models\Order;
 use App\Models\Voucher;
 use App\Support\PemakaianVoucher;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Illuminate\View\View;
 
 /**
  * FR-CKOT-03, UC-30 (user-story.md:481-497): Admin Ecommerce membuat,
@@ -19,6 +21,8 @@ use Illuminate\Validation\Rule;
 class VoucherController extends Controller
 {
     private const PESAN_TIDAK_DITEMUKAN = 'Voucher tidak ditemukan';
+
+    private const PESAN_TERPAKAI = 'Voucher sudah pernah dipakai, nonaktifkan saja';
 
     private const KOLOM = [
         'kode',
@@ -34,24 +38,37 @@ class VoucherController extends Controller
     ];
 
     /** Skenario #1/#8: daftar voucher beserta sisa kuota. */
-    public function daftar(): JsonResponse
+    public function daftar(Request $request): JsonResponse|View
     {
-        $data = Voucher::query()
+        $daftar = Voucher::query()
+            ->withExists('orders')
             ->orderByDesc('id')
-            ->get()
-            ->map(fn (Voucher $voucher) => $this->ringkas($voucher))
-            ->all();
+            ->get();
 
-        return response()->json(['data' => $data]);
+        if ($request->expectsJson()) {
+            return response()->json([
+                'data' => $daftar->map(fn (Voucher $voucher) => $this->ringkas($voucher))->all(),
+            ]);
+        }
+
+        return view('admin.voucher.index', [
+            'daftar' => $daftar->map(fn (Voucher $voucher) => $this->ringkas($voucher) + [
+                'pernah_dipakai' => (bool) $voucher->orders_exists,
+            ])->all(),
+        ]);
     }
 
     /** Skenario #1/#8: detail voucher beserta daftar pemakaian. */
-    public function detail(int $id): JsonResponse
+    public function detail(Request $request, int $id): JsonResponse|RedirectResponse
     {
         $voucher = Voucher::find($id);
 
         if ($voucher === null) {
-            return $this->tidakDitemukan();
+            return $this->tidakDitemukan($request);
+        }
+
+        if (! $request->expectsJson()) {
+            return redirect()->route('voucher.index');
         }
 
         $pemakaian = $voucher->orders()
@@ -74,11 +91,11 @@ class VoucherController extends Controller
     }
 
     /** Skenario #1-#3: voucher baru selalu lahir berstatus Aktif. */
-    public function simpan(Request $request): JsonResponse
+    public function simpan(Request $request): JsonResponse|RedirectResponse
     {
         $data = $this->validasi($request, null);
 
-        if ($data instanceof JsonResponse) {
+        if ($data instanceof JsonResponse || $data instanceof RedirectResponse) {
             return $data;
         }
 
@@ -87,6 +104,12 @@ class VoucherController extends Controller
 
         $voucher = Voucher::create($data);
 
+        if (! $request->expectsJson()) {
+            return redirect()
+                ->route('voucher.index')
+                ->with('success', 'Voucher berhasil ditambahkan');
+        }
+
         return response()->json(['data' => $this->ringkas($voucher)], 201);
     }
 
@@ -94,41 +117,61 @@ class VoucherController extends Controller
      * Skenario #4/#5: perubahan berlaku untuk pemakaian berikutnya. Pesanan lama
      * menyimpan `diskon_voucher` sendiri, jadi tidak ikut berubah.
      */
-    public function ubah(Request $request, int $id): JsonResponse
+    public function ubah(Request $request, int $id): JsonResponse|RedirectResponse
     {
         $voucher = Voucher::find($id);
 
         if ($voucher === null) {
-            return $this->tidakDitemukan();
+            return $this->tidakDitemukan($request);
         }
 
         $data = $this->validasi($request, $voucher);
 
-        if ($data instanceof JsonResponse) {
+        if ($data instanceof JsonResponse || $data instanceof RedirectResponse) {
             return $data;
         }
 
+        $data['is_aktif'] = filter_var($data['is_aktif'], FILTER_VALIDATE_BOOLEAN);
+
         $voucher->update($data);
 
-        return response()->json(['data' => $this->ringkas($voucher->refresh())]);
+        if ($request->expectsJson()) {
+            return response()->json(['data' => $this->ringkas($voucher->refresh())]);
+        }
+
+        $pesan = match (true) {
+            $request->input('_aksi') === 'status' && $voucher->is_aktif => 'Voucher diaktifkan',
+            $request->input('_aksi') === 'status' => 'Voucher dinonaktifkan',
+            default => 'Voucher berhasil diperbarui',
+        };
+
+        return redirect()->route('voucher.index')->with('success', $pesan);
     }
 
     /** Skenario #6/#7: hanya voucher yang belum pernah dipakai boleh dihapus. */
-    public function hapus(int $id): JsonResponse
+    public function hapus(Request $request, int $id): JsonResponse|RedirectResponse
     {
         $voucher = Voucher::find($id);
 
         if ($voucher === null) {
-            return $this->tidakDitemukan();
+            return $this->tidakDitemukan($request);
         }
 
         if ($voucher->orders()->exists()) {
+            if (! $request->expectsJson()) {
+                return redirect()->route('voucher.index')->with('error', self::PESAN_TERPAKAI);
+            }
+
             return response()->json([
-                'message' => 'Voucher sudah pernah dipakai, nonaktifkan saja',
+                'message' => self::PESAN_TERPAKAI,
             ], 422);
         }
 
         $voucher->delete();
+
+        if (! $request->expectsJson()) {
+            return redirect()->route('voucher.index')->with('success', 'Voucher dihapus');
+        }
 
         return response()->json(['message' => 'Voucher dihapus']);
     }
@@ -138,9 +181,9 @@ class VoucherController extends Controller
      * dikirim memakai nilai lama, sehingga penonaktifan boleh mengirim `is_aktif`
      * saja (AC #5) tanpa kehilangan syarat lainnya.
      *
-     * @return array<string, mixed>|JsonResponse
+     * @return array<string, mixed>|JsonResponse|RedirectResponse
      */
-    private function validasi(Request $request, ?Voucher $voucher): array|JsonResponse
+    private function validasi(Request $request, ?Voucher $voucher): array|JsonResponse|RedirectResponse
     {
         $gabung = array_merge(
             $voucher?->only(self::KOLOM) ?? [],
@@ -188,19 +231,19 @@ class VoucherController extends Controller
         ]);
 
         if ($validator->fails()) {
-            return $this->galat($validator->errors()->first(), $validator->errors()->toArray());
+            return $this->gagal($request, $validator->errors()->first(), $validator->errors()->toArray());
         }
 
         $data = $validator->validated();
 
         if ($data['jenis_potongan'] === 'persentase' && $data['nilai_potongan'] > 100) {
-            return $this->galat('Persentase potongan maksimal 100', [
+            return $this->gagal($request, 'Persentase potongan maksimal 100', [
                 'nilai_potongan' => ['Persentase potongan maksimal 100'],
             ]);
         }
 
         if ($data['jenis_potongan'] === 'persentase' && empty($data['batas_maksimal_potongan'])) {
-            return $this->galat('Batas maksimal potongan wajib diisi', [
+            return $this->gagal($request, 'Batas maksimal potongan wajib diisi', [
                 'batas_maksimal_potongan' => ['Batas maksimal potongan wajib diisi'],
             ]);
         }
@@ -214,7 +257,7 @@ class VoucherController extends Controller
         $berakhir = Carbon::parse($data['tanggal_berakhir'])->startOfDay();
 
         if ($berakhir->lt($mulai)) {
-            return $this->galat('Tanggal berakhir tidak boleh sebelum tanggal mulai', [
+            return $this->gagal($request, 'Tanggal berakhir tidak boleh sebelum tanggal mulai', [
                 'tanggal_berakhir' => ['Tanggal berakhir tidak boleh sebelum tanggal mulai'],
             ]);
         }
@@ -244,14 +287,22 @@ class VoucherController extends Controller
         ];
     }
 
-    private function tidakDitemukan(): JsonResponse
+    private function tidakDitemukan(Request $request): JsonResponse|RedirectResponse
     {
-        return response()->json(['message' => self::PESAN_TIDAK_DITEMUKAN], 404);
+        if ($request->expectsJson()) {
+            return response()->json(['message' => self::PESAN_TIDAK_DITEMUKAN], 404);
+        }
+
+        return redirect()->route('voucher.index')->with('error', self::PESAN_TIDAK_DITEMUKAN);
     }
 
     /** @param  array<string, list<string>>  $galat */
-    private function galat(string $pesan, array $galat): JsonResponse
+    private function gagal(Request $request, string $pesan, array $galat): JsonResponse|RedirectResponse
     {
-        return response()->json(['message' => $pesan, 'errors' => $galat], 422);
+        if ($request->expectsJson()) {
+            return response()->json(['message' => $pesan, 'errors' => $galat], 422);
+        }
+
+        return back()->withErrors($galat)->withInput();
     }
 }
