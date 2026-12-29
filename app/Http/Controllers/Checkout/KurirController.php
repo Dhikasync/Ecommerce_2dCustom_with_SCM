@@ -4,7 +4,11 @@ namespace App\Http\Controllers\Checkout;
 
 use App\Http\Controllers\Controller;
 use App\Models\Courier;
+use App\Models\ShopSetting;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\View\View;
 
 /**
  * FR-CKOT-04 #2-#4, srs.md:520: Admin Ecommerce mengaktifkan atau menonaktifkan
@@ -17,53 +21,85 @@ class KurirController extends Controller
 
     private const PESAN_TIDAK_DITEMUKAN = 'Kurir tidak ditemukan';
 
-    public function daftar(): JsonResponse
+    public function daftar(Request $request): JsonResponse|View
     {
         $kurir = Courier::query()
             ->orderBy('kode')
             ->orderBy('layanan')
-            ->get()
-            ->map(fn (Courier $baris) => $this->ringkas($baris))
-            ->all();
+            ->get();
 
-        return response()->json(['data' => $kurir]);
+        if ($request->expectsJson()) {
+            return response()->json([
+                'data' => $kurir->map(fn (Courier $baris) => $this->ringkas($baris))->all(),
+            ]);
+        }
+
+        $setting = ShopSetting::find(1);
+
+        return view('admin.kurir.index', [
+            'daftar' => $kurir->map(fn (Courier $baris) => $this->ringkas($baris))->all(),
+            'jumlahAktif' => $kurir->where('is_aktif', true)->count(),
+            'alamatAsal' => $setting ? [
+                'alamat_jalan' => $setting->alamat_jalan,
+                'kode_lokasi' => $setting->kode_lokasi,
+                'label_lokasi' => $setting->label_lokasi,
+            ] : null,
+        ]);
     }
 
-    public function aktifkan(int $id): JsonResponse
+    public function aktifkan(Request $request, int $id): JsonResponse|RedirectResponse
     {
         $kurir = Courier::find($id);
 
         if (! $kurir) {
-            return $this->tidakDitemukan();
+            return $this->tidakDitemukan($request);
         }
 
         $kurir->update(['is_aktif' => true]);
 
-        return response()->json([
-            'message' => 'Layanan kurir diaktifkan',
-            'data' => $this->ringkas($kurir),
-        ]);
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Layanan kurir diaktifkan',
+                'data' => $this->ringkas($kurir),
+            ]);
+        }
+
+        return redirect()
+            ->route('kurir.index')
+            ->with('success', 'Layanan kurir diaktifkan');
     }
 
-    public function nonaktifkan(int $id): JsonResponse
+    public function nonaktifkan(Request $request, int $id): JsonResponse|RedirectResponse
     {
         $kurir = Courier::find($id);
 
         if (! $kurir) {
-            return $this->tidakDitemukan();
+            return $this->tidakDitemukan($request);
         }
 
         // Aturan antar-baris: tidak bisa dijaga CHECK constraint PostgreSQL.
         if ($kurir->is_aktif && ! Courier::where('is_aktif', true)->whereKeyNot($kurir->getKey())->exists()) {
-            return response()->json(['message' => self::PESAN_MINIMAL_SATU], 422);
+            if ($request->expectsJson()) {
+                return response()->json(['message' => self::PESAN_MINIMAL_SATU], 422);
+            }
+
+            return redirect()
+                ->route('kurir.index')
+                ->with('error', self::PESAN_MINIMAL_SATU);
         }
 
         $kurir->update(['is_aktif' => false]);
 
-        return response()->json([
-            'message' => 'Layanan kurir dinonaktifkan',
-            'data' => $this->ringkas($kurir),
-        ]);
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'Layanan kurir dinonaktifkan',
+                'data' => $this->ringkas($kurir),
+            ]);
+        }
+
+        return redirect()
+            ->route('kurir.index')
+            ->with('success', 'Layanan kurir dinonaktifkan');
     }
 
     /**
@@ -80,8 +116,12 @@ class KurirController extends Controller
         ];
     }
 
-    private function tidakDitemukan(): JsonResponse
+    private function tidakDitemukan(Request $request): JsonResponse
     {
-        return response()->json(['message' => self::PESAN_TIDAK_DITEMUKAN], 404);
+        if ($request->expectsJson()) {
+            return response()->json(['message' => self::PESAN_TIDAK_DITEMUKAN], 404);
+        }
+
+        abort(404, self::PESAN_TIDAK_DITEMUKAN);
     }
 }

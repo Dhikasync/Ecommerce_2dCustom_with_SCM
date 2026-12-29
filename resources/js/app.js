@@ -16,6 +16,9 @@ import './daftar-draft';
 import './validasi-desain';
 import './dashboard';
 import './pesanan-admin';
+import './kurir';
+import './alamat-asal';
+import './voucher';
 import { pasangIkon } from './icons';
 import { munculkan } from './motion';
 
