@@ -3,8 +3,8 @@
 namespace App\Support;
 
 /**
- * CMP-07: satu sumber label, ikon, dan warna chip status untuk tiga domain
- * status SRS (pesanan, pembayaran, desain). Label memakai ejaan Lampiran A
+ * CMP-07: satu sumber label, ikon, dan warna chip status untuk domain status
+ * SRS (pesanan, pembayaran, desain, stok). Label memakai ejaan Lampiran A
  * apa adanya; warna dan ikon mengikuti tabel CMP-07.
  */
 final class LabelStatus
@@ -41,6 +41,13 @@ final class LabelStatus
         'kedaluwarsa' => ['label' => 'Kedaluwarsa', 'ikon' => 'circle-x', 'warna' => 'danger'],
     ];
 
+    /** @var array<string, array{label: string, ikon: string, warna: string}> */
+    public const STOK = [
+        'aman' => ['label' => 'Aman', 'ikon' => 'circle-check', 'warna' => 'success'],
+        'menipis' => ['label' => 'Menipis', 'ikon' => 'triangle-alert', 'warna' => 'warning'],
+        'habis' => ['label' => 'Habis', 'ikon' => 'circle-x', 'warna' => 'danger'],
+    ];
+
     /**
      * @return array{label: string, ikon: string, warna: string}
      */
@@ -63,6 +70,14 @@ final class LabelStatus
     public static function desain(string $status): array
     {
         return self::DESAIN[$status] ?? ['label' => $status, 'ikon' => 'clock', 'warna' => 'muted'];
+    }
+
+    /**
+     * @return array{label: string, ikon: string, warna: string}
+     */
+    public static function stok(string $status): array
+    {
+        return self::STOK[$status] ?? ['label' => $status, 'ikon' => 'circle-alert', 'warna' => 'muted'];
     }
 
     /**

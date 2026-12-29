@@ -1,3 +1,6 @@
+@php
+    $peran = auth()->user()?->role === 'admin_scm' ? 'Admin SCM' : 'Admin Ecommerce';
+@endphp
 <!DOCTYPE html>
 <html lang="id">
     <head>
@@ -25,7 +28,7 @@
         </a>
 
         <div class="flex min-h-screen">
-            <x-admin-sidebar />
+            <x-admin-sidebar :peran="$peran" />
 
             <div class="flex min-w-0 flex-1 flex-col">
                 <header
@@ -46,7 +49,7 @@
 
                         <nav aria-label="Breadcrumb" class="min-w-0">
                             <ol class="flex min-w-0 items-center gap-1.5 text-sm">
-                                <li class="shrink-0 text-text-muted">Admin Ecommerce</li>
+                                <li class="shrink-0 text-text-muted">{{ $peran }}</li>
                                 <li aria-hidden="true" class="text-text-muted">/</li>
                                 <li aria-current="page" class="truncate font-medium text-text">
                                     {{-- @section('bagian', ...) sudah meng-escape isinya sekali; jangan di-escape dua kali. --}}

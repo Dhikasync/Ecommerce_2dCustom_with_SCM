@@ -1,68 +1,111 @@
+@props(['peran' => 'Admin Ecommerce'])
+
 @php
     $pengguna = auth()->user();
     $inisial = strtoupper(mb_substr($pengguna?->name ?? 'A', 0, 1));
+    $menuScm = $peran === 'Admin SCM';
 
-    $jumlahValidasi = \App\Models\Design::where('status', 'menunggu_validasi')->count();
-    $jumlahPembatalan = \App\Models\CancellationRequest::where('status', 'menunggu_persetujuan')->count();
+    if ($menuScm) {
+        $menu = [
+            [
+                'label' => 'Dashboard SCM',
+                'ikon' => 'layout-dashboard',
+                'href' => null,
+                'aktif' => false,
+                'badge' => 0,
+            ],
+            [
+                'label' => 'Stok Gudang & Kartu Stok',
+                'ikon' => 'boxes',
+                'href' => route('admin.stok.index'),
+                'aktif' => request()->routeIs('admin.stok.*'),
+                'badge' => 0,
+            ],
+            [
+                'label' => 'Purchase Order (PO)',
+                'ikon' => 'file-text',
+                'href' => null,
+                'aktif' => false,
+                'badge' => 0,
+            ],
+            [
+                'label' => 'Data Distributor',
+                'ikon' => 'users',
+                'href' => null,
+                'aktif' => false,
+                'badge' => 0,
+            ],
+            [
+                'label' => 'Laporan Keuangan',
+                'ikon' => 'chart-line',
+                'href' => null,
+                'aktif' => false,
+                'badge' => 0,
+            ],
+        ];
+    } else {
+        $jumlahValidasi = \App\Models\Design::where('status', 'menunggu_validasi')->count();
+        $jumlahPembatalan = \App\Models\CancellationRequest::where('status', 'menunggu_persetujuan')->count();
 
-    $menu = [
-        [
-            'label' => 'Dashboard',
-            'ikon' => 'layout-dashboard',
-            'href' => route('dashboard.index'),
-            'aktif' => request()->routeIs('dashboard.*'),
-            'badge' => 0,
-        ],
-        [
-            'label' => 'Produk & Kategori',
-            'ikon' => 'package',
-            'href' => route('produk.index'),
-            'aktif' => request()->routeIs('produk.*', 'kategori.*'),
-            'badge' => 0,
-        ],
-        [
-            'label' => 'Template Desain',
-            'ikon' => 'layout-template',
-            'href' => route('template.index'),
-            'aktif' => request()->routeIs('template.*'),
-            'badge' => 0,
-        ],
-        [
-            'label' => 'Validasi Desain',
-            'ikon' => 'file-check',
-            'href' => route('validasi.index'),
-            'aktif' => request()->routeIs('validasi.*'),
-            'badge' => $jumlahValidasi,
-        ],
-        [
-            'label' => 'Antrian Pesanan & Produksi',
-            'ikon' => 'shopping-bag',
-            'href' => route('admin.pesanan.index'),
-            'aktif' => request()->routeIs('admin.pesanan.*'),
-            'badge' => 0,
-        ],
-        [
-            'label' => 'Permohonan Pembatalan',
-            'ikon' => 'file-x',
-            'href' => route('admin.permohonan-pembatalan.index'),
-            'aktif' => request()->routeIs('admin.permohonan-pembatalan.*'),
-            'badge' => $jumlahPembatalan,
-        ],
-        [
-            'label' => 'Kurir & Ongkir',
-            'ikon' => 'truck',
-            'href' => route('kurir.index'),
-            'aktif' => request()->routeIs('kurir.*', 'pengaturan-pengiriman.*'),
-            'badge' => 0,
-        ],
-        [
-            'label' => 'Voucher',
-            'ikon' => 'ticket-percent',
-            'href' => route('voucher.index'),
-            'aktif' => request()->routeIs('voucher.*'),
-            'badge' => 0,
-        ],
-    ];
+        $menu = [
+            [
+                'label' => 'Dashboard',
+                'ikon' => 'layout-dashboard',
+                'href' => route('dashboard.index'),
+                'aktif' => request()->routeIs('dashboard.*'),
+                'badge' => 0,
+            ],
+            [
+                'label' => 'Produk & Kategori',
+                'ikon' => 'package',
+                'href' => route('produk.index'),
+                'aktif' => request()->routeIs('produk.*', 'kategori.*'),
+                'badge' => 0,
+            ],
+            [
+                'label' => 'Template Desain',
+                'ikon' => 'layout-template',
+                'href' => route('template.index'),
+                'aktif' => request()->routeIs('template.*'),
+                'badge' => 0,
+            ],
+            [
+                'label' => 'Validasi Desain',
+                'ikon' => 'file-check',
+                'href' => route('validasi.index'),
+                'aktif' => request()->routeIs('validasi.*'),
+                'badge' => $jumlahValidasi,
+            ],
+            [
+                'label' => 'Antrian Pesanan & Produksi',
+                'ikon' => 'shopping-bag',
+                'href' => route('admin.pesanan.index'),
+                'aktif' => request()->routeIs('admin.pesanan.*'),
+                'badge' => 0,
+            ],
+            [
+                'label' => 'Permohonan Pembatalan',
+                'ikon' => 'file-x',
+                'href' => route('admin.permohonan-pembatalan.index'),
+                'aktif' => request()->routeIs('admin.permohonan-pembatalan.*'),
+                'badge' => $jumlahPembatalan,
+            ],
+            [
+                'label' => 'Kurir & Ongkir',
+                'ikon' => 'truck',
+                'href' => route('kurir.index'),
+                'aktif' => request()->routeIs('kurir.*', 'pengaturan-pengiriman.*'),
+                'badge' => 0,
+            ],
+            [
+                'label' => 'Voucher',
+                'ikon' => 'ticket-percent',
+                'href' => route('voucher.index'),
+                'aktif' => request()->routeIs('voucher.*'),
+                'badge' => 0,
+            ],
+        ];
+    }
 @endphp
 
 {{-- CMP-21 Sidebar Admin: rail 72 px berisi ikon Lucide, tooltip label, dan Keluar. --}}
@@ -71,16 +114,16 @@
     class="sticky top-0 hidden h-screen w-[72px] shrink-0 flex-col items-center bg-maroon-deep text-white md:flex"
 >
     <a
-        href="{{ route('produk.index') }}"
-        aria-label="Nichibag.id — Admin Ecommerce"
-        title="Nichibag.id — Admin Ecommerce"
+        href="{{ $menuScm ? route('admin.stok.index') : route('produk.index') }}"
+        aria-label="Nichibag.id — {{ $peran }}"
+        title="Nichibag.id — {{ $peran }}"
         class="flex h-16 w-full shrink-0 items-center justify-center border-b border-white/10"
     >
         <span class="font-heading text-2xl leading-none font-medium text-white">N</span>
     </a>
 
     <nav
-        aria-label="Navigasi Admin Ecommerce"
+        aria-label="Navigasi {{ $peran }}"
         class="flex w-full flex-1 flex-col items-center gap-1 overflow-y-auto px-2 py-3"
     >
         @foreach ($menu as $item)
@@ -177,7 +220,7 @@
     <div class="flex items-center justify-between border-b border-white/10 px-5 py-3">
         <div>
             <span class="font-heading text-2xl font-medium text-white">Nichibag.id</span>
-            <p class="text-xs text-blush">Admin Ecommerce</p>
+            <p class="text-xs text-blush">{{ $peran }}</p>
         </div>
 
         <button
@@ -190,7 +233,7 @@
         </button>
     </div>
 
-    <nav aria-label="Navigasi Admin Ecommerce Mobile" class="flex-1 overflow-y-auto px-3 py-4">
+    <nav aria-label="Navigasi {{ $peran }} Mobile" class="flex-1 overflow-y-auto px-3 py-4">
         <ul class="space-y-1">
             @foreach ($menu as $item)
                 <li>
@@ -229,7 +272,7 @@
                 </span>
                 <div class="min-w-0">
                     <p class="truncate text-sm font-semibold text-white">{{ $pengguna?->name }}</p>
-                    <p class="text-xs text-blush">Admin Ecommerce</p>
+                    <p class="text-xs text-blush">{{ $peran }}</p>
                 </div>
             </div>
 

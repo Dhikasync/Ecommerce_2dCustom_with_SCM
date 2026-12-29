@@ -4,6 +4,7 @@
     $peta = match ($domain) {
         'pembayaran' => \App\Support\LabelStatus::pembayaran((string) $status),
         'desain' => \App\Support\LabelStatus::desain((string) $status),
+        'stok' => \App\Support\LabelStatus::stok((string) $status),
         default => \App\Support\LabelStatus::pesanan((string) $status),
     };
 
@@ -19,6 +20,7 @@
         'pesanan' => 'Status pesanan',
         'pembayaran' => 'Status pembayaran',
         'desain' => 'Status desain',
+        'stok' => 'Status stok',
     ][$domain] ?? 'Status';
 @endphp
 
