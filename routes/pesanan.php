@@ -47,6 +47,10 @@ Route::middleware(['auth', 'active', 'role:admin_ecommerce'])->group(function ()
     Route::get('/admin/pesanan', [ProduksiController::class, 'daftar'])
         ->name('admin.pesanan.index');
 
+    // S-ADM-E-04 2/7 + FR-ORDR-03 #1/#4: detail pesanan Admin.
+    Route::get('/admin/pesanan/{nomor}', [ProduksiController::class, 'tampil'])
+        ->name('admin.pesanan.show');
+
     // FR-ORDR-06 #1: antrean permohonan pembatalan paling lama di atas.
     Route::get('/admin/permohonan-pembatalan', [PermohonanPembatalanController::class, 'index'])
         ->name('admin.permohonan-pembatalan.index');
