@@ -32,8 +32,13 @@
                 @csrf
 
                 @php
-                    $varianAlert = session()->has('error') ? 'error' : 'success';
-                    $pesanAlert = session('error') ?? session('status');
+                    $sesiBerakhir = ($sesiBerakhir ?? false) === true;
+                    $pesanSesiBerakhir = $sesiBerakhir ? \App\Support\PenandaSesi::PESAN : null;
+                    $pesanAlert = session('error') ?? session('status') ?? $pesanSesiBerakhir;
+                    $varianAlert = session()->has('error')
+                        ? 'error'
+                        : ($pesanSesiBerakhir !== null && $pesanAlert === $pesanSesiBerakhir ? 'warning' : 'success');
+                    $tujuanKembali = $tujuanKembali ?? null;
                 @endphp
 
                 <x-ui.alert :variant="$varianAlert" data-auth-alert :message="$pesanAlert" :hidden="! $pesanAlert">
@@ -47,6 +52,17 @@
                         Kirim Ulang Verifikasi
                     </button>
                 </x-ui.alert>
+
+                @if ($tujuanKembali)
+                    <a
+                        href="{{ $tujuanKembali }}"
+                        data-tautan-kembali
+                        class="inline-flex min-h-[44px] items-center gap-2 text-sm font-medium text-maroon underline underline-offset-4 hover:text-maroon-hover"
+                    >
+                        <i data-lucide="arrow-left" class="h-4 w-4 shrink-0" aria-hidden="true"></i>
+                        Kembali ke Halaman Sebelumnya
+                    </a>
+                @endif
 
                 <x-ui.input label="Email" name="email" type="email" required autocomplete="email" inputmode="email" />
 

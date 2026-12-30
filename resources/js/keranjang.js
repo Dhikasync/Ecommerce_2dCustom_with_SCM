@@ -1,6 +1,7 @@
 import { animate } from 'motion';
 import { pasangIkon } from './icons';
 import { kurangiGerakan } from './motion';
+import { arahkanKeLogin } from './sesi';
 import { tampilkanToast } from './toast';
 
 /*
@@ -81,7 +82,7 @@ function pasangKeranjang() {
     // Sesi berakhir (401): arahkan ke login; error lain tampil lewat toast.
     const tanganiGagal = (error, pesanBawaan) => {
         if (error?.response?.status === 401) {
-            window.location.assign(urlLogin || '/login');
+            arahkanKeLogin(urlLogin);
 
             return;
         }

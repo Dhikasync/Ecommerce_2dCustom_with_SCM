@@ -1,6 +1,7 @@
 import { animate } from 'motion';
 import { pasangIkon } from './icons';
 import { kurangiGerakan } from './motion';
+import { arahkanKeLogin } from './sesi';
 import { tampilkanToast } from './toast';
 
 /*
@@ -23,7 +24,7 @@ function pasangDaftarDraft() {
     const urlLogin = akar.getAttribute('data-url-login') ?? '/login';
     const urlDaftar = akar.getAttribute('data-url-daftar') ?? '';
     const arahkanLogin = () => {
-        window.location.assign(urlLogin);
+        arahkanKeLogin(urlLogin);
     };
 
     const dialogHapus = akar.querySelector('[data-dialog-hapus-draft]');

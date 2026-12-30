@@ -1,3 +1,5 @@
+import { arahkanKeLogin } from './sesi';
+
 /*
  * S-ADM-E-05 (2/4): alamat asal pengiriman di halaman Kurir & Ongkir.
  * - Lokasi asal hanya bisa dipilih dari hasil GET /lokasi (CMP-02); mengetik
@@ -188,7 +190,7 @@ function pasangAlamatAsal() {
             }
 
             if (error?.response?.status === 401) {
-                window.location.assign(urlLogin);
+                arahkanKeLogin(urlLogin);
 
                 return;
             }

@@ -4,7 +4,9 @@ use App\Http\Middleware\Auth\EnsureUserHasRole;
 use App\Http\Middleware\Auth\EnsureUserIsActive;
 use App\Support\BatasPermintaan;
 use App\Support\HalamanUtama;
+use App\Support\PenandaSesi;
 use App\Support\ProksiTerpercaya;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Auth\Middleware\RedirectIfAuthenticated;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -66,6 +68,22 @@ return Application::configure(basePath: dirname(__DIR__))
         );
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // S-LINTAS 22 / FR-AUTH-01 #5: browser yang membawa penanda sesi
+        // tetapi sudah tidak terautentikasi berarti sesinya habis. Arahkan ke
+        // login sesuai area (admin ke /admin/login) dengan menyimpan intended
+        // URL; kontrak JSON 401 dibiarkan memakai handler bawaan.
+        $exceptions->render(function (AuthenticationException $e, Request $request) {
+            if ($request->expectsJson() || ! PenandaSesi::ada($request)) {
+                return null;
+            }
+
+            $tujuan = $request->is('admin', 'admin/*')
+                ? route('admin.login')
+                : route('login');
+
+            return redirect()->guest($tujuan);
+        });
+
         // Tautan bertanda tangan ditolak sebelum controller berjalan. Tanpa
         // handler ini Laravel membalas halaman HTML 403, bukan JSON.
         $exceptions->render(function (InvalidSignatureException $e, Request $request) {

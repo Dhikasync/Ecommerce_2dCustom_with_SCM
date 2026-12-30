@@ -8,6 +8,8 @@ use App\Models\Auth\User;
 use App\Rules\NomorTelepon;
 use App\Support\BatasPermintaan;
 use App\Support\HalamanUtama;
+use App\Support\PenandaSesi;
+use App\Support\TujuanAman;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -137,13 +139,34 @@ class AuthController extends Controller
     {
         $this->simpanTujuanDariParameter($request);
 
-        return view('storefront.auth.login');
+        return view('storefront.auth.login', $this->dataSesiBerakhir($request));
     }
 
     /** S-AUTH-01: halaman Login Admin (polos, topbar gelap, kartu tengah). */
-    public function showAdminLogin()
+    public function showAdminLogin(Request $request)
     {
-        return view('admin.auth.login');
+        return view('admin.auth.login', $this->dataSesiBerakhir($request));
+    }
+
+    /**
+     * S-LINTAS 22 / FR-AUTH-01 #5: bila penanda sesi ada, tampilkan pesan
+     * sesi berakhir beserta tautan kembali ke halaman sebelumnya hanya kalau
+     * tujuannya aman. Penanda lalu dihapus agar pesan tidak muncul berulang.
+     */
+    private function dataSesiBerakhir(Request $request): array
+    {
+        $sesiBerakhir = PenandaSesi::ada($request);
+        $tujuanKembali = null;
+
+        if ($sesiBerakhir) {
+            $tujuanKembali = TujuanAman::aman($request->session()->get('url.intended'));
+            PenandaSesi::lupakan();
+        }
+
+        return [
+            'sesiBerakhir' => $sesiBerakhir,
+            'tujuanKembali' => $tujuanKembali,
+        ];
     }
 
     /**
@@ -228,6 +251,7 @@ class AuthController extends Controller
 
         Auth::login($user);
         $request->session()->regenerate();
+        PenandaSesi::ingat();
 
         // Hanya hitungan akun yang dibersihkan; hitungan IP dibiarkan agar penyerang tidak mereset jatahnya dengan login ke akun sendiri.
         RateLimiter::clear($kunciAkun);
@@ -243,6 +267,7 @@ class AuthController extends Controller
     public function logout(Request $request)
     {
         Auth::logout();
+        PenandaSesi::lupakan();
 
         $request->session()->invalidate();
         $request->session()->regenerateToken();
@@ -394,13 +419,6 @@ class AuthController extends Controller
         $tujuanBawaan = HalamanUtama::untuk($user);
         $tujuan = (string) $request->session()->pull('url.intended', $tujuanBawaan);
 
-        $hostTujuan = parse_url($tujuan, PHP_URL_HOST);
-        $hostAplikasi = parse_url((string) config('app.url'), PHP_URL_HOST);
-
-        if ($hostTujuan !== null && $hostAplikasi !== null && $hostTujuan !== $hostAplikasi) {
-            return $tujuanBawaan;
-        }
-
-        return $tujuan;
+        return TujuanAman::aman($tujuan) ?? $tujuanBawaan;
     }
 }

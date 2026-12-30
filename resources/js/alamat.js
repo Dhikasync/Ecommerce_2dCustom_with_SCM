@@ -1,6 +1,7 @@
 import { animate } from 'motion';
 import { pasangIkon } from './icons';
 import { kurangiGerakan } from './motion';
+import { arahkanKeLogin } from './sesi';
 import { tampilkanToast } from './toast';
 
 /*
@@ -25,7 +26,7 @@ function pasangAlamat() {
     const urlStore = akar.getAttribute('data-url-store') ?? '';
     const urlLokasi = akar.getAttribute('data-url-lokasi') ?? '';
     const arahkanLogin = () => {
-        window.location.assign(urlLogin);
+        arahkanKeLogin(urlLogin);
     };
 
     const dialogHapus = akar.querySelector('[data-dialog-hapus-alamat]');

@@ -1,3 +1,4 @@
+import { arahkanKeLogin } from './sesi';
 import { tampilkanToast } from './toast';
 
 /*
@@ -160,7 +161,7 @@ function pasangProfil() {
             }
 
             if (respons.status === 401) {
-                window.location.assign(urlLogin);
+                arahkanKeLogin(urlLogin);
 
                 return;
             }
@@ -282,7 +283,7 @@ function pasangEmail() {
             }
 
             if (respons.status === 401) {
-                window.location.assign(urlLogin);
+                arahkanKeLogin(urlLogin);
 
                 return;
             }
@@ -403,7 +404,7 @@ function pasangPassword() {
             }
 
             if (respons.status === 401) {
-                window.location.assign(urlLogin);
+                arahkanKeLogin(urlLogin);
 
                 return;
             }
