@@ -111,6 +111,14 @@
         </tr>
     </table>
 
+    <h2>Nilai Persediaan</h2>
+    <table>
+        <tr class="total">
+            <td>Estimasi nilai stok fisik gudang</td>
+            <td class="nominal">Rp {{ number_format($nilaiPersediaan ?? 0, 0, ',', '.') }}</td>
+        </tr>
+    </table>
+
     <p class="periode">Dicetak {{ now()->timezone('Asia/Jakarta')->format('d/m/Y H:i') }} WIB.</p>
 </body>
 </html>

@@ -143,12 +143,17 @@ class AdminDistributorPageTest extends TestCase
         $this->assertSame(route('admin.purchase-order.index'), $menuPo->getAttribute('href'));
         $this->assertFalse($menuPo->hasAttribute('aria-current'));
 
-        foreach (['Dashboard SCM', 'Laporan Keuangan'] as $label) {
-            $this->assertNotNull(
-                $this->satu($xpath, ".//*[@aria-disabled=\"true\" and starts-with(@title, '{$label}')]", $sidebar),
-                "Menu {$label} seharusnya nonaktif."
-            );
-        }
+        $laporan = $this->satu($xpath, './/a[@aria-label="Laporan Keuangan"]', $sidebar);
+        $this->assertNotNull($laporan);
+        $this->assertSame(route('admin.laporan-keuangan.index'), $laporan->getAttribute('href'));
+        $this->assertFalse($laporan->hasAttribute('aria-current'));
+
+        $nonaktif = $this->satu(
+            $xpath,
+            ".//*[@aria-disabled=\"true\" and starts-with(@title, 'Dashboard SCM')]",
+            $sidebar
+        );
+        $this->assertNotNull($nonaktif, 'Menu Dashboard SCM seharusnya tetap nonaktif.');
 
         $h1 = $this->satu($xpath, '//h1');
         $this->assertNotNull($h1);

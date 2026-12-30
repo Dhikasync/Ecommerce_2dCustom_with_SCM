@@ -11,6 +11,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
 
 /**
  * FR-SCM-05 #1-#3 (UC-53): laporan keuangan dihitung saat diminta, bukan tabel.
@@ -19,7 +21,7 @@ use Illuminate\Support\Carbon;
  */
 class LaporanKeuanganController extends Controller
 {
-    public function index(Request $request): JsonResponse
+    public function index(Request $request): JsonResponse|View
     {
         [$dari, $sampai, $galat] = $this->periode($request);
 
@@ -27,7 +29,18 @@ class LaporanKeuanganController extends Controller
             return $galat;
         }
 
-        return response()->json(['data' => $this->rekap($dari, $sampai)]);
+        $rekap = $this->rekap($dari, $sampai);
+
+        if (! $request->expectsJson()) {
+            return view('scm.laporan.index', [
+                'rekap' => $rekap,
+                // FR-SCM-05 #4 (UC-53): kartu Nilai Persediaan memakai perhitungan
+                // yang sama dengan laporan stok (Stok Fisik x harga beli terakhir).
+                'nilaiPersediaan' => $this->laporanStok()['total_nilai'],
+            ]);
+        }
+
+        return response()->json(['data' => $rekap]);
     }
 
     /**
@@ -57,6 +70,9 @@ class LaporanKeuanganController extends Controller
         $pdf = Pdf::loadView('laporan.keuangan-pdf', [
             'rekap' => $rekap,
             'judul' => $nama,
+            // FR-SCM-05 #4: laporan yang diunduh memuat nilai persediaan yang sama
+            // dengan kartu ringkasan di halaman.
+            'nilaiPersediaan' => $this->laporanStok()['total_nilai'],
         ])->setPaper('a4');
 
         return response($pdf->output(), 200, [
@@ -71,6 +87,10 @@ class LaporanKeuanganController extends Controller
         $data = $request->validate([
             'dari' => ['nullable', 'date'],
             'sampai' => ['nullable', 'date', 'after_or_equal:dari'],
+        ], [
+            'dari.date' => 'Tanggal awal harus berupa tanggal yang valid',
+            'sampai.date' => 'Tanggal akhir harus berupa tanggal yang valid',
+            'sampai.after_or_equal' => 'Tanggal akhir tidak boleh sebelum tanggal awal',
         ]);
 
         // Default: bulan berjalan, supaya halaman langsung menampilkan periode
@@ -82,14 +102,21 @@ class LaporanKeuanganController extends Controller
             ? Carbon::parse($data['sampai'])->endOfDay()
             : now()->endOfDay();
 
-        $galat = $dari->gt($sampai)
-            ? response()->json([
-                'message' => 'Rentang tanggal tidak valid',
-                'errors' => ['sampai' => ['Tanggal akhir tidak boleh sebelum tanggal awal']],
-            ], 422)
-            : null;
+        if ($dari->gt($sampai)) {
+            $pesan = 'Tanggal akhir tidak boleh sebelum tanggal awal';
 
-        return [$dari, $sampai, $galat];
+            // JSON lama tetap 422; browser dikembalikan ke formulir dengan pesan field.
+            if ($request->expectsJson()) {
+                return [$dari, $sampai, response()->json([
+                    'message' => 'Rentang tanggal tidak valid',
+                    'errors' => ['sampai' => [$pesan]],
+                ], 422)];
+            }
+
+            throw ValidationException::withMessages(['sampai' => $pesan]);
+        }
+
+        return [$dari, $sampai, null];
     }
 
     /** Satu perhitungan untuk halaman dan unduhan, supaya angkanya tidak berbeda. */
@@ -219,6 +246,12 @@ class LaporanKeuanganController extends Controller
      */
     public function stok(): JsonResponse
     {
+        return response()->json(['data' => $this->laporanStok()]);
+    }
+
+    /** Satu perhitungan nilai persediaan untuk JSON laporan stok dan kartu halaman laporan. */
+    private function laporanStok(): array
+    {
         // `distinct on` memilih penerimaan terbaru per varian; PostgreSQL adalah
         // satu-satunya basis data proyek (srs.md:1032), jadi tidak perlu portabel.
         $harga = GoodsReceipt::query()
@@ -251,9 +284,9 @@ class LaporanKeuanganController extends Controller
                 ];
             });
 
-        return response()->json(['data' => [
+        return [
             'total_nilai' => $items->sum('nilai'),
             'items' => $items->all(),
-        ]]);
+        ];
     }
 }

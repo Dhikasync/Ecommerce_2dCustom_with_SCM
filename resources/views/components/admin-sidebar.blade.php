@@ -38,8 +38,8 @@
             [
                 'label' => 'Laporan Keuangan',
                 'ikon' => 'chart-line',
-                'href' => null,
-                'aktif' => false,
+                'href' => route('admin.laporan-keuangan.index'),
+                'aktif' => request()->routeIs('admin.laporan-keuangan.*'),
                 'badge' => 0,
             ],
         ];
