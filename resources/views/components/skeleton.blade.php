@@ -344,6 +344,104 @@
             <div class="skeleton-shimmer h-12 w-full rounded-pill"></div>
         </div>
     </div>
+@elseif ($type === 'dashboard-scm')
+    {{-- CMP-11 Skeleton Loaders varian dashboard Admin SCM: ringkasan stok, PO, dan keuangan. --}}
+    <div
+        data-skeleton-dashboard-scm
+        role="status"
+        aria-busy="true"
+        aria-label="{{ $label ?? 'Memuat dashboard SCM' }}"
+        class="space-y-8"
+    >
+        <div aria-hidden="true" class="space-y-1">
+            <div class="skeleton-shimmer h-[50px] w-2/3 max-w-md rounded-sm"></div>
+            <div class="skeleton-shimmer h-6 w-1/2 max-w-sm rounded-sm"></div>
+        </div>
+
+        <div aria-hidden="true">
+            <div class="skeleton-shimmer h-8 w-48 rounded-sm"></div>
+            <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                @for ($i = 0; $i < 3; $i++)
+                    <div data-skeleton-kartu-stok-scm class="flex min-h-[186px] flex-col justify-between rounded-card border border-border bg-white p-5 shadow-card">
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="skeleton-shimmer h-11 w-11 rounded-input"></div>
+                            <div class="skeleton-shimmer h-4 w-4 rounded-sm"></div>
+                        </div>
+                        <div class="mt-4 space-y-2">
+                            <div class="skeleton-shimmer h-4 w-2/3 rounded-sm"></div>
+                            <div class="skeleton-shimmer h-9 w-16 rounded-sm"></div>
+                            <div class="skeleton-shimmer h-6 w-24 rounded-pill"></div>
+                        </div>
+                    </div>
+                @endfor
+            </div>
+            <div class="mt-8 space-y-3">
+                <div class="skeleton-shimmer h-7 w-64 rounded-sm"></div>
+                @for ($i = 0; $i < 3; $i++)
+                    <div class="skeleton-shimmer h-16 w-full rounded-card"></div>
+                @endfor
+            </div>
+        </div>
+
+        <div aria-hidden="true">
+            <div class="skeleton-shimmer h-7 w-56 rounded-sm"></div>
+            <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+                @for ($i = 0; $i < 5; $i++)
+                    <div class="flex min-h-[156px] flex-col justify-between rounded-card border border-border bg-white p-5 shadow-card">
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="skeleton-shimmer h-11 w-11 rounded-input"></div>
+                            <div class="skeleton-shimmer h-4 w-4 rounded-sm"></div>
+                        </div>
+                        <div class="mt-4 space-y-2">
+                            <div class="skeleton-shimmer h-6 w-24 rounded-pill"></div>
+                            <div class="skeleton-shimmer h-9 w-12 rounded-sm"></div>
+                        </div>
+                    </div>
+                @endfor
+            </div>
+        </div>
+
+        <div aria-hidden="true">
+            <div class="skeleton-shimmer h-7 w-52 rounded-sm"></div>
+            <div class="mt-4 flex flex-col gap-4 rounded-card border border-border bg-white p-4 shadow-card lg:flex-row lg:items-end lg:justify-between">
+                <div class="space-y-3">
+                    <div class="skeleton-shimmer h-4 w-16 rounded-sm"></div>
+                    <div class="flex flex-wrap gap-2">
+                        @for ($i = 0; $i < 3; $i++)
+                            <div class="skeleton-shimmer h-11 w-28 rounded-pill"></div>
+                        @endfor
+                    </div>
+                    <div class="skeleton-shimmer h-3 w-56 rounded-sm"></div>
+                </div>
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-end">
+                    <div class="space-y-2">
+                        <div class="skeleton-shimmer h-3 w-16 rounded-sm"></div>
+                        <div class="skeleton-shimmer h-11 w-40 rounded-input"></div>
+                    </div>
+                    <div class="space-y-2">
+                        <div class="skeleton-shimmer h-3 w-20 rounded-sm"></div>
+                        <div class="skeleton-shimmer h-11 w-40 rounded-input"></div>
+                    </div>
+                    <div class="skeleton-shimmer h-11 w-24 rounded-pill"></div>
+                </div>
+            </div>
+            <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                @for ($i = 0; $i < 3; $i++)
+                    <div data-skeleton-kartu-keuangan-scm class="flex min-h-[186px] flex-col justify-between rounded-card border border-border bg-white p-5 shadow-card">
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="skeleton-shimmer h-11 w-11 rounded-input"></div>
+                            <div class="skeleton-shimmer h-4 w-4 rounded-sm"></div>
+                        </div>
+                        <div class="mt-4 space-y-2">
+                            <div class="skeleton-shimmer h-4 w-1/3 rounded-sm"></div>
+                            <div class="skeleton-shimmer h-8 w-2/3 rounded-sm"></div>
+                            <div class="skeleton-shimmer h-3 w-1/2 rounded-sm"></div>
+                        </div>
+                    </div>
+                @endfor
+            </div>
+        </div>
+    </div>
 @elseif ($type === 'dashboard')
     {{-- CMP-11 Skeleton Loaders varian dashboard: judul, kartu tugas, ringkasan pesanan, ringkasan penjualan. --}}
     <div

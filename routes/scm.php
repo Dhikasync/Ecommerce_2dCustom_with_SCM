@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Scm\DashboardController;
 use App\Http\Controllers\Scm\DistributorController;
 use App\Http\Controllers\Scm\LaporanKeuanganController;
 use App\Http\Controllers\Scm\PurchaseOrderController;
@@ -8,6 +9,9 @@ use Illuminate\Support\Facades\Route;
 
 /** FR-SCM-01: stok gudang hanya untuk Admin SCM (NFR-SEC-03). */
 Route::middleware(['auth', 'active', 'role:admin_scm'])->group(function () {
+    Route::get('/admin/scm/dashboard', [DashboardController::class, 'index'])
+        ->name('admin.scm.dashboard');
+
     Route::get('/admin/distributor', [DistributorController::class, 'index'])
         ->name('admin.distributor.index');
 

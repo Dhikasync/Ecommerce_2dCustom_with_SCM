@@ -148,12 +148,10 @@ class AdminDistributorPageTest extends TestCase
         $this->assertSame(route('admin.laporan-keuangan.index'), $laporan->getAttribute('href'));
         $this->assertFalse($laporan->hasAttribute('aria-current'));
 
-        $nonaktif = $this->satu(
-            $xpath,
-            ".//*[@aria-disabled=\"true\" and starts-with(@title, 'Dashboard SCM')]",
-            $sidebar
-        );
-        $this->assertNotNull($nonaktif, 'Menu Dashboard SCM seharusnya tetap nonaktif.');
+        $dashboard = $this->satu($xpath, './/a[@aria-label="Dashboard SCM"]', $sidebar);
+        $this->assertNotNull($dashboard);
+        $this->assertSame(route('admin.scm.dashboard'), $dashboard->getAttribute('href'));
+        $this->assertFalse($dashboard->hasAttribute('aria-current'));
 
         $h1 = $this->satu($xpath, '//h1');
         $this->assertNotNull($h1);

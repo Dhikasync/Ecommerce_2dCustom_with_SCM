@@ -121,13 +121,10 @@ class AdminPurchaseOrderPageTest extends TestCase
         $this->assertSame(route('admin.laporan-keuangan.index'), $laporan->getAttribute('href'));
         $this->assertFalse($laporan->hasAttribute('aria-current'));
 
-        // Menu SCM yang belum punya layar Blade tetap nonaktif.
-        $nonaktif = $this->satu(
-            $xpath,
-            ".//*[@aria-disabled=\"true\" and starts-with(@title, 'Dashboard SCM')]",
-            $sidebar
-        );
-        $this->assertNotNull($nonaktif, 'Menu Dashboard SCM seharusnya tetap nonaktif.');
+        $dashboard = $this->satu($xpath, './/a[@aria-label="Dashboard SCM"]', $sidebar);
+        $this->assertNotNull($dashboard);
+        $this->assertSame(route('admin.scm.dashboard'), $dashboard->getAttribute('href'));
+        $this->assertFalse($dashboard->hasAttribute('aria-current'));
 
         $h1 = $this->satu($xpath, '//h1');
         $this->assertNotNull($h1);
@@ -359,6 +356,108 @@ class AdminPurchaseOrderPageTest extends TestCase
             'nama_toko' => 'CV Kain Nusantara',
             'no_hp' => '081234567890',
         ], $data[0]['distributor']);
+    }
+
+    public function test_daftar_po_bisa_disaring_status_dan_lewat_estimasi_untuk_tautan_dashboard(): void
+    {
+        $this->travelTo(Carbon::parse('2026-01-15 10:00:00', 'Asia/Jakarta'));
+        $distributor = $this->distributor();
+        $admin = $this->adminScm();
+
+        $dibuat = $this->po($distributor, ['nomor_po' => 'PO-DIBUAT-1', 'status' => 'dibuat']);
+        $prosesLewat = $this->po($distributor, [
+            'nomor_po' => 'PO-PROSES-LEWAT',
+            'status' => 'diproses_distributor',
+            'estimasi_tanggal_kirim' => '2026-01-14',
+        ]);
+        $this->po($distributor, [
+            'nomor_po' => 'PO-PROSES-TEPAT',
+            'status' => 'diproses_distributor',
+            'estimasi_tanggal_kirim' => '2026-01-15',
+        ]);
+        $selesai = $this->po($distributor, [
+            'nomor_po' => 'PO-SELESAI-1',
+            'status' => 'selesai',
+            'estimasi_tanggal_kirim' => '2026-01-10',
+        ]);
+
+        $response = $this->actingAs($admin)
+            ->get('/admin/purchase-order?status=dibuat')
+            ->assertOk();
+
+        $xpath = $this->xpath($response->getContent());
+
+        $filter = $this->satu($xpath, '//*[@data-filter-po]');
+        $this->assertNotNull($filter);
+        $this->assertSame('dibuat', $filter->getAttribute('data-filter-po-aktif'));
+
+        $aktif = $this->satu($xpath, './/a[@aria-current="true"]', $filter);
+        $this->assertNotNull($aktif);
+        $this->assertSame('Dibuat', $this->teks($aktif));
+        $this->assertSame(route('admin.purchase-order.index', ['status' => 'dibuat']), $aktif->getAttribute('href'));
+
+        $baris = $xpath->query('//tr[@data-baris-po]');
+        $this->assertSame(1, $baris->length);
+        $this->assertSame((string) $dibuat->id, $baris->item(0)->getAttribute('data-baris-po'));
+
+        $responseLewat = $this->actingAs($admin)
+            ->get('/admin/purchase-order?lewat_estimasi=1')
+            ->assertOk();
+
+        $xpathLewat = $this->xpath($responseLewat->getContent());
+        $filterLewat = $this->satu($xpathLewat, '//*[@data-filter-po]');
+        $this->assertNotNull($filterLewat);
+        $this->assertSame('lewat_estimasi', $filterLewat->getAttribute('data-filter-po-aktif'));
+
+        $aktifLewat = $this->satu($xpathLewat, './/a[@aria-current="true"]', $filterLewat);
+        $this->assertNotNull($aktifLewat);
+        $this->assertSame('Melewati Estimasi', $this->teks($aktifLewat));
+        $this->assertSame(
+            route('admin.purchase-order.index', ['lewat_estimasi' => 1]),
+            $aktifLewat->getAttribute('href')
+        );
+
+        $barisLewat = $xpathLewat->query('//tr[@data-baris-po]');
+        $this->assertSame(1, $barisLewat->length);
+        $this->assertSame((string) $prosesLewat->id, $barisLewat->item(0)->getAttribute('data-baris-po'));
+        $this->assertSame('true', $barisLewat->item(0)->getAttribute('data-po-lewat-estimasi'));
+        $this->assertStringContainsString('Melewati Estimasi', $this->teks($barisLewat->item(0)));
+
+        $this->getJson('/admin/purchase-order?status=selesai')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $selesai->id)
+            ->assertJsonPath('data.0.status', 'selesai');
+
+        $this->getJson('/admin/purchase-order?lewat_estimasi=1')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $prosesLewat->id);
+
+        $this->getJson('/admin/purchase-order?status=tidak_valid')
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('status');
+
+        $this->getJson('/admin/purchase-order?lewat_estimasi=bukan')
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('lewat_estimasi');
+    }
+
+    public function test_filter_po_tanpa_hasil_menampilkan_pesan_tanpa_tabel(): void
+    {
+        $this->po($this->distributor(), ['nomor_po' => 'PO-DIBUAT-1', 'status' => 'dibuat']);
+
+        $response = $this->actingAs($this->adminScm())
+            ->get('/admin/purchase-order?status=dibatalkan')
+            ->assertOk();
+
+        $xpath = $this->xpath($response->getContent());
+
+        $kosong = $this->satu($xpath, '//*[@data-po-filter-kosong]');
+        $this->assertNotNull($kosong);
+        $this->assertStringContainsString('Tidak ada Purchase Order berstatus Dibatalkan', $this->teks($kosong));
+        $this->assertNull($this->satu($xpath, '//table[@data-tabel-po]'));
+        $this->assertNull($this->satu($xpath, '//*[@data-po-kosong]'));
     }
 
     public function test_daftar_po_hanya_admin_scm(): void

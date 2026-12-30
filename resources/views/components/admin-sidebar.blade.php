@@ -10,8 +10,8 @@
             [
                 'label' => 'Dashboard SCM',
                 'ikon' => 'layout-dashboard',
-                'href' => null,
-                'aktif' => false,
+                'href' => route('admin.scm.dashboard'),
+                'aktif' => request()->routeIs('admin.scm.dashboard'),
                 'badge' => 0,
             ],
             [

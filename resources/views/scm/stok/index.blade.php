@@ -7,6 +7,9 @@
 @section('content')
     @php
         $bukaAwalId = $errors->any() && old('_form') === 'awal' ? (string) old('_varian_id') : null;
+        if ($bukaAwalId === null && $awalDiminta !== null) {
+            $bukaAwalId = (string) $awalDiminta;
+        }
         $bukaMinimumId = $errors->any() && old('_form') === 'minimum' ? (string) old('_varian_id') : null;
         $bukaOpnameId = $errors->any() && old('_form') === 'opname' ? (string) old('_varian_id') : null;
     @endphp
@@ -21,7 +24,7 @@
             </p>
         </header>
 
-        @if ($daftar->isEmpty())
+        @if (! $adaVarian)
             <div data-stok-kosong>
                 <x-empty-state
                     judul="Belum ada varian produk"
@@ -34,7 +37,46 @@
                 <x-skeleton type="tabel" :jumlah="4" label="Memuat tabel stok gudang" />
             </div>
 
-            @if ($menungguAwal !== [])
+            @php
+                $filterAktif = $filterStatus !== null;
+            @endphp
+
+            <nav
+                data-filter-stok
+                data-filter-stok-aktif="{{ $filterStatus ?? 'semua' }}"
+                aria-label="Filter status stok"
+                class="mt-6 flex flex-wrap items-center gap-2"
+            >
+                <a
+                    href="{{ route('admin.stok.index') }}"
+                    data-filter-stok-link="semua"
+                    @if (! $filterAktif) aria-current="true" @endif
+                    class="inline-flex min-h-[44px] items-center justify-center rounded-pill border px-4 text-sm font-medium transition-colors duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-maroon focus-visible:ring-offset-2 {{ ! $filterAktif ? 'border-maroon bg-maroon text-white' : 'border-border bg-white text-text hover:border-maroon hover:text-maroon' }}"
+                >
+                    Semua
+                </a>
+
+                @foreach (\App\Support\LabelStatus::STOK as $statusFilter => $labelFilter)
+                    <a
+                        href="{{ route('admin.stok.index', ['status' => $statusFilter]) }}"
+                        data-filter-stok-link="{{ $statusFilter }}"
+                        @if ($filterStatus === $statusFilter) aria-current="true" @endif
+                        class="inline-flex min-h-[44px] items-center justify-center rounded-pill border px-4 text-sm font-medium transition-colors duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-maroon focus-visible:ring-offset-2 {{ $filterStatus === $statusFilter ? 'border-maroon bg-maroon text-white' : 'border-border bg-white text-text hover:border-maroon hover:text-maroon' }}"
+                    >
+                        {{ $labelFilter['label'] }}
+                    </a>
+                @endforeach
+            </nav>
+
+            @if ($daftar->isEmpty())
+                <div data-stok-filter-kosong>
+                    <x-empty-state
+                        judul="Tidak ada varian berstatus {{ \App\Support\LabelStatus::stok((string) $filterStatus)['label'] }}"
+                        pesan="Hapus filter status untuk melihat seluruh varian."
+                    />
+                </div>
+            @else
+                @if (! $filterAktif && $menungguAwal !== [])
                 {{-- FR-SCM-01 #6: varian baru berstok 0 menunggu Input Stok Awal. --}}
                 <section
                     data-menunggu-awal
@@ -85,7 +127,7 @@
                                     type="button"
                                     data-stok-awal-buka="{{ $item['id'] }}"
                                     aria-controls="dialog-awal-{{ $item['id'] }}"
-                                    aria-expanded="false"
+                                    aria-expanded="{{ $bukaAwalId === (string) $item['id'] ? 'true' : 'false' }}"
                                     aria-label="Input stok awal {{ $item['sku'] }}"
                                     class="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-pill bg-maroon px-5 text-sm font-semibold text-white transition-colors duration-200 ease-out hover:bg-maroon-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-maroon"
                                 >
@@ -647,6 +689,7 @@
                     </div>
                 </dialog>
             @endforeach
+            @endif
         @endif
     </div>
 @endsection

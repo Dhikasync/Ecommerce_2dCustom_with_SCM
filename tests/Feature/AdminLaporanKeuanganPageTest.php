@@ -175,12 +175,10 @@ class AdminLaporanKeuanganPageTest extends TestCase
         $this->assertStringContainsString('min-h-[44px]', $aktif->getAttribute('class'));
         $this->assertNotNull($this->satu($xpath, './/i[@data-lucide="chart-line"]', $aktif));
 
-        $dashboard = $this->satu(
-            $xpath,
-            ".//*[@aria-disabled=\"true\" and starts-with(@title, 'Dashboard SCM')]",
-            $sidebar
-        );
-        $this->assertNotNull($dashboard, 'Menu Dashboard SCM seharusnya tetap nonaktif.');
+        $dashboard = $this->satu($xpath, './/a[@aria-label="Dashboard SCM"]', $sidebar);
+        $this->assertNotNull($dashboard);
+        $this->assertSame(route('admin.scm.dashboard'), $dashboard->getAttribute('href'));
+        $this->assertFalse($dashboard->hasAttribute('aria-current'));
 
         $drawer = $this->satu($xpath, '//*[@data-admin-drawer]');
         $this->assertNotNull($drawer);

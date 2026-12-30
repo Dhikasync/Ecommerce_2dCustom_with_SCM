@@ -7,10 +7,12 @@ use App\Models\Produk\Variant;
 use App\Models\StockMovement;
 use App\Services\Audit\JejakAudit;
 use App\Services\Scm\KabarStok;
+use App\Support\LabelStatus;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /** FR-SCM-01 #1 (UC-44): daftar stok; #4: opname; #5: kartu stok; #6: stok awal. FR-SCM-02 #1 (UC-47): batas minimum. */
@@ -23,6 +25,16 @@ class StokController extends Controller
 
     public function daftar(Request $request): JsonResponse|View
     {
+        // FR-DASH-02 #5: kartu ringkasan stok menaut ke daftar ini dengan
+        // status yang sesuai; filter divalidasi agar tidak ada status asing.
+        $data = $request->validate([
+            'status' => ['sometimes', 'nullable', 'string', Rule::in(array_keys(LabelStatus::STOK))],
+        ], [
+            'status.in' => 'Status stok tidak valid',
+        ]);
+
+        $filterStatus = $data['status'] ?? null;
+
         $varian = Variant::query()
             ->with('product:id,nama')
             ->orderBy('sku')
@@ -38,10 +50,12 @@ class StokController extends Controller
                 'stok_tersedia' => $satu->stok_tersedia,
                 'stok_minimum' => $satu->stok_minimum,
                 'status' => $this->kabarStok->status($satu->stok_tersedia, $satu->stok_minimum),
-            ])->all()]);
+            ])->filter(fn (array $item): bool => $filterStatus === null || $item['status'] === $filterStatus)
+                ->values()
+                ->all()]);
         }
 
-        $daftar = $varian->map(fn (Variant $satu): array => [
+        $semua = $varian->map(fn (Variant $satu): array => [
             'id' => $satu->id,
             'sku' => $satu->sku,
             'nama_produk' => $satu->product?->nama,
@@ -55,9 +69,27 @@ class StokController extends Controller
             'status' => $this->kabarStok->status($satu->stok_tersedia, $satu->stok_minimum),
         ]);
 
+        $daftar = $filterStatus === null
+            ? $semua
+            : $semua->where('status', $filterStatus)->values();
+
+        $menungguAwal = $semua->where('stok_fisik', 0)->values()->all();
+
+        // FR-DASH-02 #2: tautan "Input Stok Awal" dari dashboard membuka
+        // dialog varian yang diminta, hanya bila varian itu memang menunggu.
+        $awalQuery = $request->query('awal');
+        $awalDiminta = is_string($awalQuery) && ctype_digit($awalQuery) ? (int) $awalQuery : null;
+
+        if ($awalDiminta !== null && ! in_array($awalDiminta, array_column($menungguAwal, 'id'), true)) {
+            $awalDiminta = null;
+        }
+
         return view('scm.stok.index', [
             'daftar' => $daftar,
-            'menungguAwal' => $daftar->where('stok_fisik', 0)->values()->all(),
+            'menungguAwal' => $menungguAwal,
+            'adaVarian' => $semua->isNotEmpty(),
+            'filterStatus' => $filterStatus,
+            'awalDiminta' => $awalDiminta,
         ]);
     }
 

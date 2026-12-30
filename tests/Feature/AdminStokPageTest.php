@@ -8,6 +8,7 @@ use App\Models\Produk\Category;
 use App\Models\Produk\Product;
 use App\Models\Produk\Variant;
 use App\Models\StockMovement;
+use App\Support\LabelStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Tests\TestCase;
@@ -156,15 +157,10 @@ class AdminStokPageTest extends TestCase
         $this->assertSame(route('admin.laporan-keuangan.index'), $laporan->getAttribute('href'));
         $this->assertFalse($laporan->hasAttribute('aria-current'));
 
-        $nonaktif = $this->satu(
-            $xpath,
-            ".//*[@aria-disabled=\"true\" and starts-with(@title, 'Dashboard SCM')]",
-            $sidebar
-        );
-        $this->assertNotNull($nonaktif, 'Menu Dashboard SCM seharusnya tetap nonaktif.');
-        $this->assertNull(
-            $this->satu($xpath, ".//*[@aria-disabled=\"true\" and starts-with(@title, 'Laporan Keuangan')]", $sidebar)
-        );
+        $dashboard = $this->satu($xpath, './/a[@aria-label="Dashboard SCM"]', $sidebar);
+        $this->assertNotNull($dashboard);
+        $this->assertSame(route('admin.scm.dashboard'), $dashboard->getAttribute('href'));
+        $this->assertFalse($dashboard->hasAttribute('aria-current'));
 
         $beranda = $this->satu(
             $xpath,
@@ -355,6 +351,66 @@ class AdminStokPageTest extends TestCase
             ->assertJsonPath('data.0.status', 'aman');
     }
 
+    public function test_daftar_stok_bisa_disaring_status_untuk_tautan_dashboard(): void
+    {
+        $produk = $this->produk();
+        $aman = $this->varian($produk, 'TOTE-AMAN', 10, 0, 5);
+        $menipis = $this->varian($produk, 'TOTE-MENIPIS', 5, 0, 5);
+        $habis = $this->varian($produk, 'TOTE-HABIS', 3, 3, 0);
+        $admin = $this->adminScm();
+
+        $response = $this->actingAs($admin)
+            ->get('/admin/stok?status=menipis')
+            ->assertOk();
+
+        $xpath = $this->xpath($response->getContent());
+
+        $filter = $this->satu($xpath, '//*[@data-filter-stok]');
+        $this->assertNotNull($filter);
+        $this->assertSame('menipis', $filter->getAttribute('data-filter-stok-aktif'));
+
+        $aktif = $this->satu($xpath, './/a[@aria-current="true"]', $filter);
+        $this->assertNotNull($aktif);
+        $this->assertSame(LabelStatus::stok('menipis')['label'], $this->teks($aktif));
+        $this->assertSame(route('admin.stok.index', ['status' => 'menipis']), $aktif->getAttribute('href'));
+
+        $baris = $xpath->query('//tr[@data-baris-stok]');
+        $this->assertSame(1, $baris->length);
+        $this->assertSame((string) $menipis->id, $baris->item(0)->getAttribute('data-baris-stok'));
+
+        $this->getJson('/admin/stok?status=habis')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $habis->id)
+            ->assertJsonPath('data.0.status', 'habis');
+
+        $this->getJson('/admin/stok?status=aman')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $aman->id);
+
+        $this->getJson('/admin/stok?status=tidak_valid')
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('status');
+    }
+
+    public function test_filter_stok_tanpa_hasil_menampilkan_pesan_tanpa_tabel(): void
+    {
+        $this->varian($this->produk(), 'TOTE-AMAN', 10, 0, 5);
+
+        $response = $this->actingAs($this->adminScm())
+            ->get('/admin/stok?status=menipis')
+            ->assertOk();
+
+        $xpath = $this->xpath($response->getContent());
+
+        $kosong = $this->satu($xpath, '//*[@data-stok-filter-kosong]');
+        $this->assertNotNull($kosong);
+        $this->assertStringContainsString('Tidak ada varian berstatus Menipis', $this->teks($kosong));
+        $this->assertNull($this->satu($xpath, '//table[@data-tabel-stok]'));
+        $this->assertNull($this->satu($xpath, '//*[@data-stok-kosong]'));
+    }
+
     public function test_halaman_stok_gudang_hanya_admin_scm(): void
     {
         $this->get('/admin/stok')->assertRedirect(route('login'));
@@ -454,6 +510,44 @@ class AdminStokPageTest extends TestCase
         $this->assertNull($this->satu($xpath, '//*[@data-menunggu-awal]'));
         $this->assertNull($this->satu($xpath, '//dialog[@data-dialog-awal]'));
         $this->assertNotNull($this->satu($xpath, '//table[@data-tabel-stok]'));
+    }
+
+    public function test_tautan_input_stok_awal_dari_dashboard_membuka_dialog_varian(): void
+    {
+        $produk = $this->produk();
+        $baru = $this->varian($produk, 'TOTE-BARU', 0);
+        $lain = $this->varian($produk, 'TOTE-LAIN', 0);
+        $berstok = $this->varian($produk, 'TOTE-ADA', 10);
+
+        $response = $this->actingAs($this->adminScm())
+            ->get('/admin/stok?awal='.$baru->id)
+            ->assertOk();
+
+        $xpath = $this->xpath($response->getContent());
+
+        $dialog = $this->satu($xpath, '//dialog[@data-dialog-awal="'.$baru->id.'"]');
+        $this->assertNotNull($dialog);
+        $this->assertTrue($dialog->hasAttribute('open'));
+        $this->assertSame('true', $dialog->getAttribute('data-terbuka'));
+
+        $tombol = $this->satu($xpath, '//button[@data-stok-awal-buka="'.$baru->id.'"]');
+        $this->assertNotNull($tombol);
+        $this->assertSame('true', $tombol->getAttribute('aria-expanded'));
+
+        $dialogLain = $this->satu($xpath, '//dialog[@data-dialog-awal="'.$lain->id.'"]');
+        $this->assertNotNull($dialogLain);
+        $this->assertFalse($dialogLain->hasAttribute('open'));
+        $this->assertSame('false', $dialogLain->getAttribute('data-terbuka'));
+
+        $this->assertNull($this->satu($xpath, '//dialog[@data-dialog-awal="'.$berstok->id.'"]'));
+
+        // Parameter awal untuk varian yang sudah berstok diabaikan.
+        $responseLain = $this->actingAs($this->adminScm())
+            ->get('/admin/stok?awal='.$berstok->id)
+            ->assertOk();
+
+        $xpathLain = $this->xpath($responseLain->getContent());
+        $this->assertNull($this->satu($xpathLain, '//dialog[@data-dialog-awal][@open]'));
     }
 
     // ------------------------------------------------------------------

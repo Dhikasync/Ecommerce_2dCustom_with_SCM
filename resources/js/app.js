@@ -15,6 +15,7 @@ import './alamat';
 import './daftar-draft';
 import './validasi-desain';
 import './dashboard';
+import './dashboard-scm';
 import './pesanan-admin';
 import './kurir';
 import './alamat-asal';
