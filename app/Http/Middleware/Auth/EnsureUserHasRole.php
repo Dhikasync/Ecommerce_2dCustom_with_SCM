@@ -20,9 +20,13 @@ class EnsureUserHasRole
         }
 
         if (! $user->hasRole(...$roles)) {
-            return response()->json([
-                'message' => 'Anda tidak memiliki akses ke halaman ini',
-            ], 403);
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => 'Anda tidak memiliki akses ke halaman ini',
+                ], 403);
+            }
+
+            abort(403, 'Anda tidak memiliki akses ke halaman ini');
         }
 
         return $next($request);
