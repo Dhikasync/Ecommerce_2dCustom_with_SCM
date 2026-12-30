@@ -24,15 +24,15 @@
             [
                 'label' => 'Purchase Order (PO)',
                 'ikon' => 'file-text',
-                'href' => null,
-                'aktif' => false,
+                'href' => route('admin.purchase-order.index'),
+                'aktif' => request()->routeIs('admin.purchase-order.*'),
                 'badge' => 0,
             ],
             [
                 'label' => 'Data Distributor',
                 'ikon' => 'users',
-                'href' => null,
-                'aktif' => false,
+                'href' => route('admin.distributor.index'),
+                'aktif' => request()->routeIs('admin.distributor.*'),
                 'badge' => 0,
             ],
             [

@@ -3,16 +3,19 @@
 namespace App\Http\Controllers\Scm;
 
 use App\Http\Controllers\Controller;
+use App\Models\Distributor;
 use App\Models\GoodsReceipt;
 use App\Models\Produk\Variant;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
 use App\Models\StockMovement;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
 
 /**
  * FR-SCM-03 #1 (UC-49): PO berstatus "Dibuat" berisi item, quantity restock,
@@ -20,7 +23,73 @@ use Illuminate\Validation\ValidationException;
  */
 class PurchaseOrderController extends Controller
 {
-    public function simpan(Request $request): JsonResponse
+    /** FR-SCM-03 #1 (UC-49): daftar PO untuk Admin SCM; kontrak JSON tetap utuh. */
+    public function index(Request $request): JsonResponse|View
+    {
+        $daftar = PurchaseOrder::query()
+            ->with('distributor:id,nama_toko,no_hp')
+            ->withCount('purchaseOrderItems')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (PurchaseOrder $po): array => [
+                'id' => $po->id,
+                'nomor_po' => $po->nomor_po,
+                'status' => $po->status,
+                'total_biaya' => $po->total_biaya,
+                'estimasi_tanggal_kirim' => $po->estimasi_tanggal_kirim?->format('Y-m-d'),
+                'catatan' => $po->catatan,
+                'dibuat_pada' => $po->created_at?->toIso8601String(),
+                'distributor' => [
+                    'id' => $po->distributor->id,
+                    'nama_toko' => $po->distributor->nama_toko,
+                    'no_hp' => $po->distributor->no_hp,
+                ],
+                'jumlah_item' => $po->purchase_order_items_count,
+            ])
+            ->all();
+
+        if ($request->expectsJson()) {
+            return response()->json(['data' => $daftar]);
+        }
+
+        return view('scm.po.index', [
+            'daftar' => $daftar,
+        ]);
+    }
+
+    /** FR-SCM-03 #1 (UC-49): form Buat PO untuk Admin SCM; kontrak JSON lama tetap utuh. */
+    public function buat(): View
+    {
+        $daftarDistributor = Distributor::query()
+            ->orderBy('nama_toko')
+            ->get(['id', 'nama_toko', 'no_hp'])
+            ->map(fn (Distributor $distributor): array => [
+                'id' => $distributor->id,
+                'nama_toko' => $distributor->nama_toko,
+                'no_hp' => $distributor->no_hp,
+            ])
+            ->all();
+
+        $daftarVarian = Variant::query()
+            ->with('product:id,nama')
+            ->orderBy('sku')
+            ->get()
+            ->map(fn (Variant $varian): array => [
+                'id' => $varian->id,
+                'sku' => $varian->sku,
+                'nama_produk' => $varian->product?->nama,
+                'nama_varian' => $this->namaVarian($varian),
+            ])
+            ->all();
+
+        return view('scm.po.create', [
+            'daftarDistributor' => $daftarDistributor,
+            'daftarVarian' => $daftarVarian,
+        ]);
+    }
+
+    public function simpan(Request $request): JsonResponse|RedirectResponse
     {
         $data = $request->validate([
             'distributor_id' => ['required', 'integer', 'exists:distributors,id'],
@@ -29,6 +98,23 @@ class PurchaseOrderController extends Controller
             'items.*.variant_id' => ['required', 'integer', 'exists:variants,id'],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
             'items.*.harga_beli' => ['required', 'integer', 'min:0'],
+        ], [
+            'distributor_id.required' => 'Distributor wajib dipilih',
+            'distributor_id.integer' => 'Distributor tidak valid',
+            'distributor_id.exists' => 'Distributor tidak ditemukan',
+            'catatan.string' => 'Catatan harus berupa teks',
+            'items.required' => 'Item Purchase Order wajib diisi',
+            'items.array' => 'Item Purchase Order tidak valid',
+            'items.min' => 'Minimal satu item Purchase Order',
+            'items.*.variant_id.required' => 'Varian wajib dipilih',
+            'items.*.variant_id.integer' => 'Varian tidak ditemukan',
+            'items.*.variant_id.exists' => 'Varian tidak ditemukan',
+            'items.*.quantity.required' => 'Jumlah wajib diisi',
+            'items.*.quantity.integer' => 'Jumlah harus berupa angka bulat',
+            'items.*.quantity.min' => 'Jumlah minimal 1',
+            'items.*.harga_beli.required' => 'Harga beli wajib diisi',
+            'items.*.harga_beli.integer' => 'Harga beli harus berupa angka bulat',
+            'items.*.harga_beli.min' => 'Harga beli minimal 0',
         ]);
 
         $po = DB::transaction(function () use ($data) {
@@ -69,6 +155,12 @@ class PurchaseOrderController extends Controller
         });
 
         $po->load(['distributor:id,nama_toko,no_hp', 'purchaseOrderItems']);
+
+        if (! $request->expectsJson()) {
+            return redirect()
+                ->route('admin.purchase-order.index')
+                ->with('success', 'Purchase Order berhasil dibuat');
+        }
 
         return response()->json(['data' => [
             'id' => $po->id,
@@ -115,8 +207,9 @@ class PurchaseOrderController extends Controller
     /**
      * FR-SCM-04 #4 (UC-52): status dan histori PO dalam satu halaman, supaya
      * Admin dapat menyampaikannya manual ke distributor yang tidak punya akses.
+     * Permintaan browser merender Blade; permintaan JSON tetap kontrak lama.
      */
-    public function detail(int $id): JsonResponse
+    public function detail(Request $request, int $id): JsonResponse|View
     {
         $po = PurchaseOrder::with([
             'distributor:id,nama_toko,no_hp',
@@ -124,7 +217,11 @@ class PurchaseOrderController extends Controller
         ])->find($id);
 
         if ($po === null) {
-            return response()->json(['message' => 'Purchase Order tidak ditemukan'], 404);
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Purchase Order tidak ditemukan'], 404);
+            }
+
+            abort(404);
         }
 
         $items = $po->purchaseOrderItems->sortBy('id')->values();
@@ -143,7 +240,7 @@ class PurchaseOrderController extends Controller
                 ]))
             ->values();
 
-        return response()->json(['data' => [
+        $data = [
             'id' => $po->id,
             'nomor_po' => $po->nomor_po,
             'status' => $po->status,
@@ -170,23 +267,44 @@ class PurchaseOrderController extends Controller
                 'jumlah_diterima' => (int) $item->goodsReceipts->sum('jumlah_diterima'),
             ])->all(),
             'barang_masuk' => $barangMasuk->all(),
-        ]]);
+        ];
+
+        if ($request->expectsJson()) {
+            return response()->json(['data' => $data]);
+        }
+
+        $pesan = $this->pesanWhatsapp($po);
+        $tautan = 'https://wa.me/'.$this->nomorWhatsapp($po->distributor->no_hp).'?text='.rawurlencode($pesan);
+
+        return view('scm.po.show', [
+            'po' => $data,
+            'waPesan' => $pesan,
+            'waTautan' => $tautan,
+        ]);
     }
 
     /**
      * FR-SCM-04 #3 (UC-52): catatan komunikasi ditambahkan, bukan ditimpa, agar
      * tetap menjadi bagian histori PO. Waktu ditulis WIB (NFR-LOC-01).
      */
-    public function catatan(Request $request, int $id): JsonResponse
+    public function catatan(Request $request, int $id): JsonResponse|RedirectResponse
     {
         $po = PurchaseOrder::find($id);
 
         if ($po === null) {
-            return response()->json(['message' => 'Purchase Order tidak ditemukan'], 404);
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Purchase Order tidak ditemukan'], 404);
+            }
+
+            abort(404);
         }
 
         $data = $request->validate([
             'catatan' => ['required', 'string', 'max:1000'],
+        ], [
+            'catatan.required' => 'Catatan wajib diisi',
+            'catatan.string' => 'Catatan harus berupa teks',
+            'catatan.max' => 'Catatan maksimal 1000 karakter',
         ]);
 
         $isi = trim($data['catatan']);
@@ -202,6 +320,12 @@ class PurchaseOrderController extends Controller
             'catatan' => $lama === '' ? $baris : $lama."\n".$baris,
         ]);
 
+        if (! $request->expectsJson()) {
+            return redirect()
+                ->route('admin.purchase-order.detail', $po->id)
+                ->with('success', 'Catatan berhasil ditambahkan');
+        }
+
         return response()->json(['data' => [
             'id' => $po->id,
             'nomor_po' => $po->nomor_po,
@@ -211,19 +335,35 @@ class PurchaseOrderController extends Controller
     }
 
     /** FR-SCM-03 #2 (UC-49): status baru `dikirim` setelah Admin mengonfirmasi pesan terkirim. */
-    public function kirim(int $id): JsonResponse
+    public function kirim(Request $request, int $id): JsonResponse|RedirectResponse
     {
         $po = PurchaseOrder::find($id);
 
         if ($po === null) {
-            return response()->json(['message' => 'Purchase Order tidak ditemukan'], 404);
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Purchase Order tidak ditemukan'], 404);
+            }
+
+            abort(404);
         }
 
         if ($po->status !== 'dibuat') {
+            if (! $request->expectsJson()) {
+                return redirect()
+                    ->route('admin.purchase-order.detail', $po->id)
+                    ->with('error', 'Perubahan status tidak valid');
+            }
+
             return response()->json(['message' => 'Perubahan status tidak valid'], 422);
         }
 
         $po->update(['status' => 'dikirim']);
+
+        if (! $request->expectsJson()) {
+            return redirect()
+                ->route('admin.purchase-order.detail', $po->id)
+                ->with('success', 'Purchase Order berhasil ditandai Dikirim');
+        }
 
         return response()->json(['data' => [
             'id' => $po->id,
@@ -233,19 +373,32 @@ class PurchaseOrderController extends Controller
     }
 
     /** FR-SCM-03 #3 (UC-49): distributor setuju lewat WhatsApp; Admin mencatat estimasi kirim. */
-    public function konfirmasiDistributor(Request $request, int $id): JsonResponse
+    public function konfirmasiDistributor(Request $request, int $id): JsonResponse|RedirectResponse
     {
         $po = PurchaseOrder::find($id);
 
         if ($po === null) {
-            return response()->json(['message' => 'Purchase Order tidak ditemukan'], 404);
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Purchase Order tidak ditemukan'], 404);
+            }
+
+            abort(404);
         }
 
         $data = $request->validate([
             'estimasi_tanggal_kirim' => ['required', 'date'],
+        ], [
+            'estimasi_tanggal_kirim.required' => 'Estimasi tanggal kirim wajib diisi',
+            'estimasi_tanggal_kirim.date' => 'Estimasi tanggal kirim tidak valid',
         ]);
 
         if ($po->status !== 'dikirim') {
+            if (! $request->expectsJson()) {
+                return redirect()
+                    ->route('admin.purchase-order.detail', $po->id)
+                    ->with('error', 'Perubahan status tidak valid');
+            }
+
             return response()->json(['message' => 'Perubahan status tidak valid'], 422);
         }
 
@@ -253,6 +406,12 @@ class PurchaseOrderController extends Controller
             'status' => 'diproses_distributor',
             'estimasi_tanggal_kirim' => $data['estimasi_tanggal_kirim'],
         ]);
+
+        if (! $request->expectsJson()) {
+            return redirect()
+                ->route('admin.purchase-order.detail', $po->id)
+                ->with('success', 'Konfirmasi distributor berhasil disimpan');
+        }
 
         return response()->json(['data' => [
             'id' => $po->id,
@@ -266,26 +425,41 @@ class PurchaseOrderController extends Controller
      * FR-SCM-03 #6 (UC-51): PO `dibuat` bebas dibatalkan; PO yang sudah dikirim
      * hanya dengan persetujuan distributor. Pembatalan tidak mencatat biaya.
      */
-    public function batal(Request $request, int $id): JsonResponse
+    public function batal(Request $request, int $id): JsonResponse|RedirectResponse
     {
         $po = PurchaseOrder::find($id);
 
         if ($po === null) {
-            return response()->json(['message' => 'Purchase Order tidak ditemukan'], 404);
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Purchase Order tidak ditemukan'], 404);
+            }
+
+            abort(404);
         }
 
         $data = $request->validate([
             'alasan_pembatalan' => ['required', 'string', 'max:1000'],
             'persetujuan_distributor' => ['nullable', 'boolean'],
+        ], [
+            'alasan_pembatalan.required' => 'Alasan pembatalan wajib diisi',
+            'alasan_pembatalan.string' => 'Alasan pembatalan harus berupa teks',
+            'alasan_pembatalan.max' => 'Alasan pembatalan maksimal 1000 karakter',
+            'persetujuan_distributor.boolean' => 'Persetujuan distributor tidak valid',
         ]);
 
         if (! in_array($po->status, ['dibuat', 'dikirim', 'diproses_distributor'], true)) {
+            if (! $request->expectsJson()) {
+                return redirect()
+                    ->route('admin.purchase-order.detail', $po->id)
+                    ->with('error', 'Perubahan status tidak valid');
+            }
+
             return response()->json(['message' => 'Perubahan status tidak valid'], 422);
         }
 
         // Distributor tidak punya akun (AS-06), jadi persetujuannya dinyatakan
         // Admin lewat penanda ini sebelum PO yang sudah terkirim dibatalkan.
-        if ($po->status !== 'dibuat' && ($data['persetujuan_distributor'] ?? false) !== true) {
+        if ($po->status !== 'dibuat' && ! $request->boolean('persetujuan_distributor')) {
             throw ValidationException::withMessages([
                 'persetujuan_distributor' => 'Pembatalan PO yang sudah dikirim butuh persetujuan distributor',
             ]);
@@ -295,6 +469,12 @@ class PurchaseOrderController extends Controller
             'status' => 'dibatalkan',
             'alasan_pembatalan' => $data['alasan_pembatalan'],
         ]);
+
+        if (! $request->expectsJson()) {
+            return redirect()
+                ->route('admin.purchase-order.detail', $po->id)
+                ->with('success', 'Purchase Order berhasil dibatalkan');
+        }
 
         return response()->json(['data' => [
             'id' => $po->id,
@@ -309,15 +489,25 @@ class PurchaseOrderController extends Controller
      * FR-SCM-03 #4/#5 (UC-50): Stok Fisik bertambah dari jumlah aktual yang
      * diterima, selisih dicatat, lalu PO menjadi `selesai`.
      */
-    public function barangMasuk(Request $request, int $id): JsonResponse
+    public function barangMasuk(Request $request, int $id): JsonResponse|RedirectResponse
     {
         $po = PurchaseOrder::with('purchaseOrderItems')->find($id);
 
         if ($po === null) {
-            return response()->json(['message' => 'Purchase Order tidak ditemukan'], 404);
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'Purchase Order tidak ditemukan'], 404);
+            }
+
+            abort(404);
         }
 
         if (! in_array($po->status, ['dikirim', 'diproses_distributor'], true)) {
+            if (! $request->expectsJson()) {
+                return redirect()
+                    ->route('admin.purchase-order.detail', $po->id)
+                    ->with('error', 'Perubahan status tidak valid');
+            }
+
             return response()->json(['message' => 'Perubahan status tidak valid'], 422);
         }
 
@@ -327,7 +517,27 @@ class PurchaseOrderController extends Controller
             'items.*.purchase_order_item_id' => ['required', 'integer'],
             'items.*.jumlah_diterima' => ['required', 'integer', 'min:0'],
             'items.*.catatan_selisih' => ['nullable', 'string'],
+        ], [
+            'tanggal_terima.required' => 'Tanggal terima wajib diisi',
+            'tanggal_terima.date' => 'Tanggal terima tidak valid',
+            'items.required' => 'Item penerimaan wajib diisi',
+            'items.array' => 'Item penerimaan tidak valid',
+            'items.min' => 'Item penerimaan wajib diisi',
+            'items.*.purchase_order_item_id.required' => 'Item Purchase Order wajib dipilih',
+            'items.*.purchase_order_item_id.integer' => 'Item Purchase Order tidak valid',
+            'items.*.jumlah_diterima.required' => 'Jumlah aktual diterima wajib diisi',
+            'items.*.jumlah_diterima.integer' => 'Jumlah aktual diterima harus berupa angka bulat',
+            'items.*.jumlah_diterima.min' => 'Jumlah aktual diterima minimal 0',
+            'items.*.catatan_selisih.string' => 'Catatan selisih harus berupa teks',
         ]);
+
+        // Form HTML mengirim angka sebagai string; samakan tipe agar
+        // perbandingan selisih tidak salah menganggap jumlah sama sebagai beda.
+        $data['items'] = array_map(fn (array $baris): array => [
+            ...$baris,
+            'purchase_order_item_id' => (int) $baris['purchase_order_item_id'],
+            'jumlah_diterima' => (int) $baris['jumlah_diterima'],
+        ], $data['items']);
 
         $milik = $po->purchaseOrderItems->keyBy('id');
         $dikirim = array_column($data['items'], 'purchase_order_item_id');
@@ -438,7 +648,19 @@ class PurchaseOrderController extends Controller
         });
 
         if ($hasil === null) {
+            if (! $request->expectsJson()) {
+                return redirect()
+                    ->route('admin.purchase-order.detail', $po->id)
+                    ->with('error', 'Perubahan status tidak valid');
+            }
+
             return response()->json(['message' => 'Perubahan status tidak valid'], 422);
+        }
+
+        if (! $request->expectsJson()) {
+            return redirect()
+                ->route('admin.purchase-order.detail', $po->id)
+                ->with('success', 'Barang masuk berhasil dicatat');
         }
 
         return response()->json(['data' => [

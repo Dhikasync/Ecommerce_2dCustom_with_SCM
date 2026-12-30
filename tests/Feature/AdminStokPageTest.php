@@ -140,8 +140,18 @@ class AdminStokPageTest extends TestCase
             $this->assertStringContainsString($label, $this->teks($sidebar));
         }
 
-        // Menu yang belum punya layar Blade dinonaktifkan, bukan tautan JSON mentah.
-        foreach (['Dashboard SCM', 'Purchase Order (PO)', 'Data Distributor', 'Laporan Keuangan'] as $label) {
+        // Purchase Order sudah punya layar Blade; menu lain yang belum tetap nonaktif.
+        $po = $this->satu($xpath, './/a[@aria-label="Purchase Order (PO)"]', $sidebar);
+        $this->assertNotNull($po);
+        $this->assertSame(route('admin.purchase-order.index'), $po->getAttribute('href'));
+        $this->assertFalse($po->hasAttribute('aria-current'));
+
+        $distributor = $this->satu($xpath, './/a[@aria-label="Data Distributor"]', $sidebar);
+        $this->assertNotNull($distributor);
+        $this->assertSame(route('admin.distributor.index'), $distributor->getAttribute('href'));
+        $this->assertFalse($distributor->hasAttribute('aria-current'));
+
+        foreach (['Dashboard SCM', 'Laporan Keuangan'] as $label) {
             $nonaktif = $this->satu(
                 $xpath,
                 ".//*[@aria-disabled=\"true\" and starts-with(@title, '{$label}')]",

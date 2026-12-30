@@ -20,6 +20,8 @@ import './kurir';
 import './alamat-asal';
 import './voucher';
 import './stok';
+import './distributor';
+import './po';
 import { pasangIkon } from './icons';
 import { munculkan } from './motion';
 
