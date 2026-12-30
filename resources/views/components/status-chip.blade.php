@@ -5,6 +5,7 @@
         'pembayaran' => \App\Support\LabelStatus::pembayaran((string) $status),
         'desain' => \App\Support\LabelStatus::desain((string) $status),
         'stok' => \App\Support\LabelStatus::stok((string) $status),
+        'po' => \App\Support\LabelStatus::po((string) $status),
         default => \App\Support\LabelStatus::pesanan((string) $status),
     };
 
@@ -21,6 +22,7 @@
         'pembayaran' => 'Status pembayaran',
         'desain' => 'Status desain',
         'stok' => 'Status stok',
+        'po' => 'Status PO',
     ][$domain] ?? 'Status';
 @endphp
 

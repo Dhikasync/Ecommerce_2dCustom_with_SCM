@@ -48,6 +48,23 @@ final class LabelStatus
         'habis' => ['label' => 'Habis', 'ikon' => 'circle-x', 'warna' => 'danger'],
     ];
 
+    /** @var array<string, array{label: string, ikon: string, warna: string}> */
+    public const PO = [
+        'dibuat' => ['label' => 'Dibuat', 'ikon' => 'clock', 'warna' => 'info'],
+        'dikirim' => ['label' => 'Dikirim', 'ikon' => 'send', 'warna' => 'info'],
+        'diproses_distributor' => ['label' => 'Diproses Distributor', 'ikon' => 'package', 'warna' => 'info'],
+        'selesai' => ['label' => 'Selesai', 'ikon' => 'circle-check', 'warna' => 'success'],
+        'dibatalkan' => ['label' => 'Dibatalkan', 'ikon' => 'x', 'warna' => 'muted'],
+    ];
+
+    /**
+     * @return array{label: string, ikon: string, warna: string}
+     */
+    public static function po(string $status): array
+    {
+        return self::PO[$status] ?? ['label' => $status, 'ikon' => 'clock', 'warna' => 'muted'];
+    }
+
     /**
      * @return array{label: string, ikon: string, warna: string}
      */

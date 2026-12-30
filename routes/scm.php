@@ -14,6 +14,10 @@ Route::middleware(['auth', 'active', 'role:admin_scm'])->group(function () {
     Route::post('/admin/distributor', [DistributorController::class, 'simpan'])
         ->name('admin.distributor.simpan');
 
+    Route::get('/admin/distributor/{id}/ubah', [DistributorController::class, 'formUbah'])
+        ->whereNumber('id')
+        ->name('admin.distributor.edit');
+
     Route::get('/admin/distributor/{id}', [DistributorController::class, 'detail'])
         ->whereNumber('id')
         ->name('admin.distributor.detail');
@@ -21,6 +25,12 @@ Route::middleware(['auth', 'active', 'role:admin_scm'])->group(function () {
     Route::put('/admin/distributor/{id}', [DistributorController::class, 'ubah'])
         ->whereNumber('id')
         ->name('admin.distributor.ubah');
+
+    Route::get('/admin/purchase-order', [PurchaseOrderController::class, 'index'])
+        ->name('admin.purchase-order.index');
+
+    Route::get('/admin/purchase-order/buat', [PurchaseOrderController::class, 'buat'])
+        ->name('admin.purchase-order.buat');
 
     Route::post('/admin/purchase-order', [PurchaseOrderController::class, 'simpan'])
         ->name('admin.purchase-order.simpan');

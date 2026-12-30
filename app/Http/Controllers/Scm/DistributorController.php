@@ -6,8 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\Distributor;
 use App\Models\Produk\Variant;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\View\View;
 
 /**
  * FR-SCM-04 #2 (UC-52): buku kontak distributor - nama toko, nomor WhatsApp,
@@ -16,7 +18,7 @@ use Illuminate\Support\Facades\DB;
  */
 class DistributorController extends Controller
 {
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse|View
     {
         $daftar = Distributor::query()
             ->with(['variants.product:id,nama'])
@@ -24,13 +26,23 @@ class DistributorController extends Controller
             ->orderBy('nama_toko')
             ->get();
 
-        return response()->json(['data' => $daftar->map(fn (Distributor $satu): array => [
-            ...$this->ringkas($satu),
-            'jumlah_po' => $satu->purchase_orders_count,
-        ])->all()]);
+        if ($request->expectsJson()) {
+            return response()->json(['data' => $daftar->map(fn (Distributor $satu): array => [
+                ...$this->ringkas($satu),
+                'jumlah_po' => $satu->purchase_orders_count,
+            ])->all()]);
+        }
+
+        return view('scm.distributor.index', [
+            'daftar' => $daftar->map(fn (Distributor $satu): array => [
+                ...$this->ringkas($satu),
+                'jumlah_po' => $satu->purchase_orders_count,
+            ])->all(),
+            'daftarVarian' => $this->daftarVarian(),
+        ]);
     }
 
-    public function simpan(Request $request): JsonResponse
+    public function simpan(Request $request): JsonResponse|RedirectResponse
     {
         $data = $this->validasi($request);
 
@@ -45,20 +57,26 @@ class DistributorController extends Controller
             return $distributor;
         });
 
+        if (! $request->expectsJson()) {
+            return redirect()
+                ->route('admin.distributor.detail', $distributor->id)
+                ->with('success', 'Distributor berhasil ditambahkan');
+        }
+
         return response()->json(['data' => $this->lengkap($distributor)], 201);
     }
 
-    public function detail(int $id): JsonResponse
+    public function detail(Request $request, int $id): JsonResponse|View
     {
         $distributor = Distributor::find($id);
 
         if ($distributor === null) {
-            return response()->json(['message' => 'Distributor tidak ditemukan'], 404);
+            return $this->tidakDitemukan($request);
         }
 
         $distributor->load(['variants.product:id,nama', 'purchaseOrders' => fn ($q) => $q->latest('id')]);
 
-        return response()->json(['data' => [
+        $data = [
             ...$this->ringkas($distributor),
             'riwayat_po' => $distributor->purchaseOrders->map(fn ($po): array => [
                 'id' => $po->id,
@@ -67,15 +85,46 @@ class DistributorController extends Controller
                 'total_biaya' => $po->total_biaya,
                 'dibuat_pada' => $po->created_at?->toIso8601String(),
             ])->all(),
-        ]]);
+        ];
+
+        if ($request->expectsJson()) {
+            return response()->json(['data' => $data]);
+        }
+
+        return view('scm.distributor.show', [
+            'distributor' => $data,
+        ]);
     }
 
-    public function ubah(Request $request, int $id): JsonResponse
+    public function formUbah(Request $request, int $id): JsonResponse|View
     {
         $distributor = Distributor::find($id);
 
         if ($distributor === null) {
-            return response()->json(['message' => 'Distributor tidak ditemukan'], 404);
+            return $this->tidakDitemukan($request);
+        }
+
+        $distributor->load('variants.product:id,nama');
+
+        return view('scm.distributor.edit', [
+            'distributor' => $this->ringkas($distributor),
+            'daftarVarian' => $this->daftarVarian(),
+        ]);
+    }
+
+    public function ubah(Request $request, int $id): JsonResponse|RedirectResponse
+    {
+        $distributor = Distributor::find($id);
+
+        if ($distributor === null) {
+            return $this->tidakDitemukan($request);
+        }
+
+        // Form browser mengirim penanda agar daftar centang yang kosong
+        // dianggap "hapus semua varian"; kontrak JSON tanpa penanda tetap
+        // mempertahankan perilaku lama (tanpa variant_ids = tidak berubah).
+        if ($request->has('variant_ids_present')) {
+            $request->merge(['variant_ids' => $request->input('variant_ids', [])]);
         }
 
         $data = $this->validasi($request);
@@ -93,6 +142,12 @@ class DistributorController extends Controller
             }
         });
 
+        if (! $request->expectsJson()) {
+            return redirect()
+                ->route('admin.distributor.detail', $distributor->id)
+                ->with('success', 'Distributor berhasil diperbarui');
+        }
+
         return response()->json(['data' => $this->lengkap($distributor)]);
     }
 
@@ -104,7 +159,33 @@ class DistributorController extends Controller
             'no_hp' => ['required', 'string', 'max:255'],
             'variant_ids' => ['sometimes', 'array'],
             'variant_ids.*' => ['integer', 'exists:variants,id'],
+        ], [
+            'nama_toko.required' => 'Nama toko wajib diisi',
+            'nama_toko.string' => 'Nama toko harus berupa teks',
+            'nama_toko.max' => 'Nama toko maksimal 255 karakter',
+            'no_hp.required' => 'Nomor WhatsApp wajib diisi',
+            'no_hp.string' => 'Nomor WhatsApp harus berupa teks',
+            'no_hp.max' => 'Nomor WhatsApp maksimal 255 karakter',
+            'variant_ids.array' => 'Varian tidak valid',
+            'variant_ids.*.integer' => 'Varian tidak ditemukan',
+            'variant_ids.*.exists' => 'Varian tidak ditemukan',
         ]);
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function daftarVarian(): array
+    {
+        return Variant::query()
+            ->with('product:id,nama')
+            ->orderBy('sku')
+            ->get()
+            ->map(fn (Variant $varian): array => [
+                'id' => $varian->id,
+                'sku' => $varian->sku,
+                'nama_produk' => $varian->product?->nama,
+                'nama_varian' => $this->namaVarian($varian),
+            ])
+            ->all();
     }
 
     /** @return array<string, mixed> */
@@ -136,5 +217,14 @@ class DistributorController extends Controller
         $bagian = array_filter([$varian->ukuran, $varian->warna, $varian->ketebalan]);
 
         return $bagian === [] ? null : implode(' / ', $bagian);
+    }
+
+    private function tidakDitemukan(Request $request): JsonResponse
+    {
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'Distributor tidak ditemukan'], 404);
+        }
+
+        abort(404, 'Distributor tidak ditemukan');
     }
 }
