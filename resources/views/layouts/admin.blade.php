@@ -1,5 +1,6 @@
 @php
     $peran = auth()->user()?->role === 'admin_scm' ? 'Admin SCM' : 'Admin Ecommerce';
+    $jumlahNotifikasi = \App\Support\ChromeStorefront::jumlahNotifikasi(auth()->user());
 @endphp
 <!DOCTYPE html>
 <html lang="id">
@@ -63,9 +64,18 @@
                         <a
                             href="{{ route('notifikasi.index') }}"
                             aria-label="Notifikasi"
-                            class="inline-flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-pill text-maroon transition-colors duration-200 ease-out hover:bg-blush-light"
+                            class="relative inline-flex h-11 min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-pill text-maroon transition-colors duration-200 ease-out hover:bg-blush-light"
                         >
                             <i data-lucide="bell" class="h-5 w-5" aria-hidden="true"></i>
+                            @if ($jumlahNotifikasi > 0)
+                                <span
+                                    data-badge-notifikasi
+                                    data-jumlah-notifikasi="{{ $jumlahNotifikasi }}"
+                                    class="absolute right-1 top-1 inline-flex h-5 min-w-5 items-center justify-center rounded-pill bg-maroon px-1 text-xs font-semibold text-white"
+                                >
+                                    {{ $jumlahNotifikasi }}
+                                </span>
+                            @endif
                         </a>
 
                         <span
