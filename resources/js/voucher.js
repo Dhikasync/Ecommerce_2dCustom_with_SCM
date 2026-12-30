@@ -1,5 +1,6 @@
 import { animate } from 'motion';
 import { kurangiGerakan } from './motion';
+import { arahkanKeLogin } from './sesi';
 
 /*
  * S-ADM-E-05 (3/4): halaman Kelola Voucher (FR-CKOT-03 #1-#8).
@@ -746,7 +747,7 @@ function pasangVoucher() {
                 }
 
                 if (galat?.response?.status === 401) {
-                    window.location.href = urlLogin;
+                    arahkanKeLogin(urlLogin);
 
                     return;
                 }

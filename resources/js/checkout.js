@@ -1,6 +1,7 @@
 import { animate } from 'motion';
 import { pasangIkon } from './icons';
 import { kurangiGerakan } from './motion';
+import { arahkanKeLogin } from './sesi';
 import { tampilkanToast } from './toast';
 
 /*
@@ -146,7 +147,7 @@ function pasangCheckout() {
 
     const tanganiGagal = (error) => {
         if (error?.response?.status === 401) {
-            window.location.assign(urlLogin || '/login');
+            arahkanKeLogin(urlLogin);
 
             return;
         }
@@ -370,7 +371,7 @@ function pasangCheckout() {
             }
 
             if (error?.response?.status === 401) {
-                window.location.assign(urlLogin || '/login');
+                arahkanKeLogin(urlLogin);
 
                 return;
             }
@@ -544,7 +545,7 @@ function pasangCheckout() {
             return;
         } catch (error) {
             if (error?.response?.status === 401) {
-                window.location.assign(urlLogin || '/login');
+                arahkanKeLogin(urlLogin);
                 hentikanTombol = true;
 
                 return;
@@ -758,7 +759,7 @@ function pasangCheckout() {
             }
 
             if (error?.response?.status === 401) {
-                window.location.assign(urlLogin || '/login');
+                arahkanKeLogin(urlLogin);
 
                 return;
             }
@@ -996,7 +997,7 @@ function pasangCheckout() {
                     alamat = { ...alamat, ...(utama?.data?.data ?? {}), is_utama: true };
                 } catch (errorUtama) {
                     if (errorUtama?.response?.status === 401) {
-                        window.location.assign(urlLogin || '/login');
+                        arahkanKeLogin(urlLogin);
 
                         return;
                     }
@@ -1021,7 +1022,7 @@ function pasangCheckout() {
             hitungOngkir();
         } catch (error) {
             if (error?.response?.status === 401) {
-                window.location.assign(urlLogin || '/login');
+                arahkanKeLogin(urlLogin);
 
                 return;
             }

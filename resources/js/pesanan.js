@@ -1,6 +1,7 @@
 import { animate } from 'motion';
 import { pasangIkon } from './icons';
 import { kurangiGerakan } from './motion';
+import { arahkanKeLogin } from './sesi';
 import { tampilkanToast } from './toast';
 
 /*
@@ -47,7 +48,7 @@ function pasangPesanan() {
     const labelKirimPembatalan = () => akar.querySelector('[data-label-kirim-pembatalan]');
 
     const arahkanLogin = () => {
-        window.location.assign(urlLogin || '/login');
+        arahkanKeLogin(urlLogin);
     };
 
     const kelasWarna = {
