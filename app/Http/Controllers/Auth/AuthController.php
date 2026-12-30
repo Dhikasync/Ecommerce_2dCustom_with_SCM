@@ -386,7 +386,8 @@ class AuthController extends Controller
     /**
      * FR-AUTH-01 #5, FR-AUTH-03 #2: host di luar APP_URL diabaikan agar login
      * tidak jadi open redirect. Tanpa intended URL, tujuan mengikuti role:
-     * Admin Ecommerce ke produk, Admin SCM ke stok, user ke storefront.
+     * Admin Ecommerce ke dashboard ecommerce, Admin SCM ke dashboard SCM,
+     * user ke storefront.
      */
     private function tujuanSetelahLogin(Request $request, User $user): string
     {

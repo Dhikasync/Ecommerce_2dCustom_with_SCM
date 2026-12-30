@@ -4,8 +4,8 @@ namespace App\Http\Controllers\Scm;
 
 use App\Http\Controllers\Controller;
 use App\Models\GoodsReceipt;
-use App\Models\Payment;
 use App\Models\Produk\Variant;
+use App\Services\Scm\RekapKeuangan;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,6 +21,10 @@ use Illuminate\View\View;
  */
 class LaporanKeuanganController extends Controller
 {
+    public function __construct(
+        private readonly RekapKeuangan $rekapKeuangan,
+    ) {}
+
     public function index(Request $request): JsonResponse|View
     {
         [$dari, $sampai, $galat] = $this->periode($request);
@@ -29,7 +33,7 @@ class LaporanKeuanganController extends Controller
             return $galat;
         }
 
-        $rekap = $this->rekap($dari, $sampai);
+        $rekap = $this->rekapKeuangan->rekap($dari, $sampai);
 
         if (! $request->expectsJson()) {
             return view('scm.laporan.index', [
@@ -57,7 +61,7 @@ class LaporanKeuanganController extends Controller
             return $galat;
         }
 
-        $rekap = $this->rekap($dari, $sampai);
+        $rekap = $this->rekapKeuangan->rekap($dari, $sampai);
         $nama = 'laporan-keuangan-'.$dari->toDateString().'_sd_'.$sampai->toDateString();
 
         if ($request->string('format')->toString() === 'csv') {
@@ -117,81 +121,6 @@ class LaporanKeuanganController extends Controller
         }
 
         return [$dari, $sampai, null];
-    }
-
-    /** Satu perhitungan untuk halaman dan unduhan, supaya angkanya tidak berbeda. */
-    private function rekap(Carbon $dari, Carbon $sampai): array
-    {
-        $pemasukan = Payment::query()
-            ->with('order:id,nomor_pesanan')
-            // FR-SCM-05 #6: pembayaran yang sudah direfund tetap dihitung sebagai
-            // pemasukan pada periode uangnya masuk; koreksinya dicatat terpisah
-            // di periode refund, bukan menghapus histori.
-            ->whereIn('status', ['lunas', 'dikembalikan'])
-            ->whereBetween('dibayar_pada', [$dari, $sampai])
-            ->orderBy('dibayar_pada')
-            ->orderBy('id')
-            ->get()
-            ->map(fn (Payment $bayar): array => [
-                'tanggal' => $bayar->dibayar_pada?->toIso8601String(),
-                'nomor_pesanan' => $bayar->order?->nomor_pesanan,
-                'nominal' => $bayar->jumlah,
-            ])
-            ->all();
-
-        $koreksi = Payment::query()
-            ->with('order:id,nomor_pesanan')
-            ->where('status', 'dikembalikan')
-            ->whereNotNull('dikembalikan_pada')
-            ->whereBetween('dikembalikan_pada', [$dari, $sampai])
-            ->orderBy('dikembalikan_pada')
-            ->orderBy('id')
-            ->get()
-            ->map(fn (Payment $bayar): array => [
-                'tanggal' => $bayar->dikembalikan_pada?->toIso8601String(),
-                'nomor_pesanan' => $bayar->order?->nomor_pesanan,
-                // FR-PAYM-04 #2 + FR-SCM-05 #6: koreksi negatif sebesar uang
-                // yang benar-benar dikembalikan.
-                'nominal' => -((int) $bayar->jumlah_dikembalikan),
-            ])
-            ->all();
-
-        $pengeluaran = GoodsReceipt::query()
-            ->join('purchase_order_items as item', 'item.id', '=', 'goods_receipts.purchase_order_item_id')
-            ->join('purchase_orders as po', 'po.id', '=', 'item.purchase_order_id')
-            ->join('distributors as distributor', 'distributor.id', '=', 'po.distributor_id')
-            ->where('po.status', 'selesai')
-            ->whereBetween('goods_receipts.tanggal_terima', [$dari->toDateString(), $sampai->toDateString()])
-            ->groupBy('po.id', 'po.nomor_po', 'distributor.nama_toko')
-            ->orderByRaw('max(goods_receipts.tanggal_terima)')
-            ->selectRaw('po.nomor_po, distributor.nama_toko as distributor, max(goods_receipts.tanggal_terima) as tanggal, sum(goods_receipts.jumlah_diterima * item.harga_beli) as nominal')
-            ->get()
-            ->map(fn ($baris): array => [
-                'tanggal' => $baris->tanggal,
-                'nomor_po' => $baris->nomor_po,
-                'distributor' => $baris->distributor,
-                'nominal' => (int) $baris->nominal,
-            ])
-            ->all();
-
-        $totalPemasukan = array_sum(array_column($pemasukan, 'nominal'));
-        $totalKoreksi = array_sum(array_column($koreksi, 'nominal'));
-        $totalPengeluaran = array_sum(array_column($pengeluaran, 'nominal'));
-
-        return [
-            'periode' => [
-                'dari' => $dari->toDateString(),
-                'sampai' => $sampai->toDateString(),
-            ],
-            'pemasukan' => $pemasukan,
-            'total_pemasukan' => $totalPemasukan,
-            'koreksi' => $koreksi,
-            'total_koreksi' => $totalKoreksi,
-            'pengeluaran' => $pengeluaran,
-            'total_pengeluaran' => $totalPengeluaran,
-            // Laba kotor = pemasukan + koreksi (negatif) - pengeluaran.
-            'laba_kotor' => $totalPemasukan + $totalKoreksi - $totalPengeluaran,
-        ];
     }
 
     /** CSV memakai pemisah `;` agar langsung terbaca Excel setelan Indonesia. */

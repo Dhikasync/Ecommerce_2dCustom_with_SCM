@@ -9,11 +9,14 @@ use App\Models\Produk\Variant;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
 use App\Models\StockMovement;
+use App\Support\LabelStatus;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -26,7 +29,21 @@ class PurchaseOrderController extends Controller
     /** FR-SCM-03 #1 (UC-49): daftar PO untuk Admin SCM; kontrak JSON tetap utuh. */
     public function index(Request $request): JsonResponse|View
     {
-        $daftar = PurchaseOrder::query()
+        // FR-DASH-02 #5: kartu ringkasan PO menaut ke daftar terfilter status
+        // atau PO yang melewati estimasi tanggal datang.
+        $data = $request->validate([
+            'status' => ['sometimes', 'nullable', 'string', Rule::in(array_keys(LabelStatus::PO))],
+            'lewat_estimasi' => ['sometimes', 'nullable', 'boolean'],
+        ], [
+            'status.in' => 'Status Purchase Order tidak valid',
+            'lewat_estimasi.boolean' => 'Filter melewati estimasi tidak valid',
+        ]);
+
+        $filterStatus = $data['status'] ?? null;
+        $hanyaLewatEstimasi = filter_var($data['lewat_estimasi'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $hariIni = Carbon::today('Asia/Jakarta')->toDateString();
+
+        $semua = PurchaseOrder::query()
             ->with('distributor:id,nama_toko,no_hp')
             ->withCount('purchaseOrderItems')
             ->orderByDesc('created_at')
@@ -46,15 +63,31 @@ class PurchaseOrderController extends Controller
                     'no_hp' => $po->distributor->no_hp,
                 ],
                 'jumlah_item' => $po->purchase_order_items_count,
-            ])
-            ->all();
+                'lewat_estimasi' => $po->status === 'diproses_distributor'
+                    && $po->estimasi_tanggal_kirim !== null
+                    && $po->estimasi_tanggal_kirim->toDateString() < $hariIni,
+            ]);
+
+        $terfilter = $semua
+            ->filter(fn (array $item): bool => ($filterStatus === null || $item['status'] === $filterStatus)
+                && (! $hanyaLewatEstimasi || $item['lewat_estimasi']))
+            ->values();
 
         if ($request->expectsJson()) {
-            return response()->json(['data' => $daftar]);
+            return response()->json([
+                'data' => $terfilter->map(function (array $item): array {
+                    unset($item['lewat_estimasi']);
+
+                    return $item;
+                })->all(),
+            ]);
         }
 
         return view('scm.po.index', [
-            'daftar' => $daftar,
+            'daftar' => $terfilter->all(),
+            'adaPo' => $semua->isNotEmpty(),
+            'filterStatus' => $filterStatus,
+            'lewatEstimasi' => $hanyaLewatEstimasi,
         ]);
     }
 
