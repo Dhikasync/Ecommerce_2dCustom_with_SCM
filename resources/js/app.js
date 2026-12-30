@@ -22,6 +22,7 @@ import './voucher';
 import './stok';
 import './distributor';
 import './po';
+import './laporan';
 import { pasangIkon } from './icons';
 import { munculkan } from './motion';
 

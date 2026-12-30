@@ -140,7 +140,7 @@ class AdminStokPageTest extends TestCase
             $this->assertStringContainsString($label, $this->teks($sidebar));
         }
 
-        // Purchase Order sudah punya layar Blade; menu lain yang belum tetap nonaktif.
+        // Purchase Order, Data Distributor, dan Laporan Keuangan sudah punya layar Blade.
         $po = $this->satu($xpath, './/a[@aria-label="Purchase Order (PO)"]', $sidebar);
         $this->assertNotNull($po);
         $this->assertSame(route('admin.purchase-order.index'), $po->getAttribute('href'));
@@ -151,14 +151,20 @@ class AdminStokPageTest extends TestCase
         $this->assertSame(route('admin.distributor.index'), $distributor->getAttribute('href'));
         $this->assertFalse($distributor->hasAttribute('aria-current'));
 
-        foreach (['Dashboard SCM', 'Laporan Keuangan'] as $label) {
-            $nonaktif = $this->satu(
-                $xpath,
-                ".//*[@aria-disabled=\"true\" and starts-with(@title, '{$label}')]",
-                $sidebar
-            );
-            $this->assertNotNull($nonaktif, "Menu {$label} seharusnya nonaktif.");
-        }
+        $laporan = $this->satu($xpath, './/a[@aria-label="Laporan Keuangan"]', $sidebar);
+        $this->assertNotNull($laporan);
+        $this->assertSame(route('admin.laporan-keuangan.index'), $laporan->getAttribute('href'));
+        $this->assertFalse($laporan->hasAttribute('aria-current'));
+
+        $nonaktif = $this->satu(
+            $xpath,
+            ".//*[@aria-disabled=\"true\" and starts-with(@title, 'Dashboard SCM')]",
+            $sidebar
+        );
+        $this->assertNotNull($nonaktif, 'Menu Dashboard SCM seharusnya tetap nonaktif.');
+        $this->assertNull(
+            $this->satu($xpath, ".//*[@aria-disabled=\"true\" and starts-with(@title, 'Laporan Keuangan')]", $sidebar)
+        );
 
         $beranda = $this->satu(
             $xpath,
